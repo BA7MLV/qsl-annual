@@ -6,9 +6,12 @@ compatibility_date = "2024-12-01"
 # 凭据仅存在于单次请求内存中，响应体直接流式 pipe 回浏览器。
 
 [vars]
-ALLOWED_ORIGINS = "https://qsl.fan,https://www.qsl.fan"
-# GitHub Pages 项目页形如 https://<user>.github.io/<repo>/，按前缀放行
-ALLOWED_ORIGIN_SUFFIXES = "https://qsl-fan.github.io"
+# 前端来源白名单（只写协议 + 域名，不含路径）。
+# 本站部署在 GitHub Pages 项目页 https://ba7mlv.github.io/qsl-annual/，
+# 请求的 Origin 是 https://ba7mlv.github.io，因此按主机名放行。
+ALLOWED_ORIGINS = "https://ba7mlv.github.io"
+# 留空：不再放行任何按前缀匹配的来源，避免他人站点白用本代理。
+ALLOWED_ORIGIN_SUFFIXES = ""
 
 [observability]
 # 关闭请求日志，避免任何形式的访问记录

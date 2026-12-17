@@ -11,7 +11,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 const URL = process.argv[2] || 'http://localhost:5271/';
 const OUT = process.argv[3] || '/private/tmp/scrollbar-check';
-const MODE = process.argv[4] === 'classic' ? 'classic' : 'overlay';
+const ARG = process.argv[4] || 'overlay';
+const MODE = ARG === 'classic' ? 'classic' : 'overlay';
+// register：把「传统 / 覆盖式」直接写进 <html>（headless 里量不到真实平台差异时用）
+const REGISTER = ARG === 'register-classic' ? 'classic' : ARG === 'register-overlay' ? 'overlay' : null;
 mkdirSync(OUT, { recursive: true });
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9800 + Math.floor(Math.random() * 150);
@@ -145,6 +148,21 @@ try {
     // 模拟「传统滚动条」：给 <html> 预留 15px 槽，然后像窗口重新获得焦点那样重量一次
     await evaluate(`(() => { document.documentElement.style.scrollbarGutter = 'stable'; window.dispatchEvent(new Event('focus')); return true; })()`);
     await sleep(200);
+  }
+  if (REGISTER) {
+    // 先让 main.tsx 与组件照常量完、挂好，再换上另一套画法（组件据此更新，就像拔插了鼠标）
+    await sleep(300);
+    // 直接登记画法：验证 ScrollArea 在两套规则下的行为（不是验证探测本身）
+    await evaluate(`(() => {
+      const r = document.documentElement;
+      const style = ${JSON.stringify(REGISTER)};
+      r.dataset.scrollbarNative = style === 'classic' ? 'hidden' : 'shown';
+      r.dataset.scrollbars = style;
+      if (style === 'classic') r.style.scrollbarGutter = 'stable';
+      window.dispatchEvent(new CustomEvent('qsl:scrollbar-style'));
+      return true;
+    })()`);
+    await sleep(400);
   }
   console.log('mode', MODE, 'url', await evaluate('location.href'), 'measured', await evaluate('document.documentElement.dataset.scrollbars'), 'native', await evaluate('document.documentElement.dataset.scrollbarNative'), 'gutter', await evaluate('document.documentElement.offsetWidth - document.documentElement.clientWidth'));
 

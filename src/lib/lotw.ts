@@ -33,7 +33,7 @@ export function lotwEndpoint(): string {
   const fromEnv = import.meta.env.VITE_LOTW_PROXY as string | undefined;
   if (fromEnv) return fromEnv.replace(/\/$/, '');
   // GitHub Pages / 自定义域名下同源一般没有 Worker，需要显式配置 VITE_LOTW_PROXY
-  if (import.meta.env.PROD) return 'https://qsl-annual-lotw-proxy.qsl-fan.workers.dev';
+  if (import.meta.env.PROD) return 'https://qsl-annual-lotw-proxy.letjsproxy.workers.dev';
   return '/lotw';
 }
 

@@ -4,7 +4,7 @@
    滚动仍是原生的：这里只隐藏浏览器那条（scrollbar-width: none，不占布局宽度），
    在右缘 16px 的感应区里自己画一条细滑块。
    墨色用 rgb(29 29 31)（#1D1D1F 拆成通道），深色换成 #F5F5F7；不透明度按层级给。
-   系统设置的影响见 src/lib/scrollbarProbe.ts：量出来的结果写在
+   系统设置的影响见 src/lib/scrollStyle.ts：量出来的结果写在
    <html data-scrollbars="classic|overlay">，组件再写进 .scroll-area[data-scrollstyle]。
    ============================================================ */
 

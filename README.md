@@ -81,7 +81,7 @@ npm run fixture:big
 VITE_LOTW_PROXY=https://your-worker.example.com npm run build
 ```
 
-未配置 `VITE_LOTW_PROXY` 时，生产构建默认使用 `https://qsl-annual-lotw-proxy.qsl-fan.workers.dev`。如果代理不可用或拒绝当前来源，本地导入和演示仍可使用。
+未配置 `VITE_LOTW_PROXY` 时，生产构建默认使用 `https://qsl-annual-lotw-proxy.letjsproxy.workers.dev`。如果代理不可用或拒绝当前来源，本地导入和演示仍可使用。
 
 若通过 GitHub Actions 自动发布代理，在仓库的 Actions 配置中填写：
 

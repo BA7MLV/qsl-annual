@@ -80,7 +80,7 @@ Set `ALLOWED_ORIGINS` in [worker/wrangler.toml](worker/wrangler.toml) to the fro
 VITE_LOTW_PROXY=https://your-worker.example.com npm run build
 ```
 
-If `VITE_LOTW_PROXY` is unset, production builds use `https://qsl-annual-lotw-proxy.qsl-fan.workers.dev`. If that proxy is unavailable or rejects the current origin, local imports and the demo still work.
+If `VITE_LOTW_PROXY` is unset, production builds use `https://qsl-annual-lotw-proxy.letjsproxy.workers.dev`. If that proxy is unavailable or rejects the current origin, local imports and the demo still work.
 
 To deploy the proxy through GitHub Actions, configure the following repository variables and secrets:
 
