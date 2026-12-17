@@ -8,6 +8,7 @@ import { RadioIntro } from './RadioIntro';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { parseFile, parseNetworkResponse, parseDemo } from '../lib/parserClient';
 import type { ParseHandle } from '../lib/parserClient';
+import { LotwIntegrityError, StreamBrokenError } from '../lib/parserClient';
 import { fetchLotwAdif, LotwError } from '../lib/lotw';
 import { fmtBytes } from '../lib/format';
 import type { ParseProgress, ParseResult } from '../lib/types';
@@ -238,51 +239,74 @@ function LotwForm({
     // 校验通过后才登记「重试」：缺字段时重试只会再报同一个错
     onTask(submit);
     onError(null);
-    const connecting = () => {
+    const connecting = (note?: string) => {
       onProgress({
         phase: 'reading',
         parsed: 0,
         totalBytes: 0,
         loadedBytes: 0,
         records: 0,
-        message: '正在通过无状态节点连接 lotw.arrl.org…',
+        message: note ?? '正在通过无状态节点连接 lotw.arrl.org…',
         elapsedMs: Math.round(performance.now() - startedAt.current),
       });
     };
     connecting();
-    // 连接阶段没有字节流，进度条无从更新；至少让「已用时」继续走，
-    // 这样 10 秒后能说出它比平时久，而不是一直停在 0 条 0 B。
-    const connectTimer = window.setInterval(connecting, 1000);
 
     // 连接 ARRL 本身就可能卡住几十秒：在发请求之前就把取消接上，
     // 否则「取消」要等 fetch 返回才出现，连不上时只能刷新页面。
     const controller = new AbortController();
     let parseCancel: (() => void) | null = null;
+    let cancelledByUser = false;
     onStart(() => {
+      cancelledByUser = true;
       controller.abort();
       parseCancel?.();
     });
 
+    /** 一次完整的「拉取 + 解析」。重试就是再跑一遍。 */
+    const attempt = async (label?: string) => {
+      const connectTimer = window.setInterval(() => connecting(label), 1000);
+      try {
+        const res = await fetchLotwAdif(
+          {
+            login: callsign.trim().toUpperCase(),
+            password,
+            since: since || undefined,
+            confirmedOnly,
+          },
+          controller.signal,
+        );
+        window.clearInterval(connectTimer);
+        const handle = parseNetworkResponse(res, (p) => onProgress(p));
+        parseCancel = handle.cancel;
+        if (controller.signal.aborted) handle.cancel();
+        return await handle.promise;
+      } finally {
+        window.clearInterval(connectTimer);
+      }
+    };
+
     try {
-      const res = await fetchLotwAdif(
-        {
-          login: callsign.trim().toUpperCase(),
-          password,
-          since: since || undefined,
-          confirmedOnly,
-        },
-        controller.signal,
-      );
-      window.clearInterval(connectTimer);
-      const handle = parseNetworkResponse(res, (p) => onProgress(p));
-      parseCancel = handle.cancel;
-      if (controller.signal.aborted) handle.cancel();
-      const parsed = await handle.promise;
+      let parsed: ParseResult;
+      try {
+        parsed = await attempt();
+      } catch (err) {
+        // 不完整或断流时自动重试：LoTW 偶发中途断流，重跑一次多半就好了。
+        // 用户主动取消、凭据错误、来源被拒 都不重试。
+        const retriable =
+          !cancelledByUser &&
+          (err instanceof LotwIntegrityError || err instanceof StreamBrokenError);
+        if (!retriable) throw err;
+        onProgress(null);
+        await new Promise((r) => setTimeout(r, 1200));
+        if (cancelledByUser) throw new DOMException('aborted', 'AbortError');
+        connecting('上次下载不完整，正在重试…');
+        parsed = await attempt('上次下载不完整，正在重试…');
+      }
       setCallsignOverride(callsign.trim().toUpperCase());
       onDone(parsed);
       onProgress(null);
     } catch (err) {
-      window.clearInterval(connectTimer);
       onProgress(null);
       // 自己取消的不算失败：静默收起即可
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -296,7 +320,9 @@ function LotwForm({
             ? err.message
             : `${err.message}\n提示：代理未部署或域名未加入白名单时会出现这个错误，不影响本地导入。`,
         );
-      } else {
+      } else if (err instanceof LotwIntegrityError || err instanceof StreamBrokenError) {
+        // 自动重试一次后仍然不完整：把原因说清楚，别假装成功
+        onError(`${err.message}\n已自动重试一次。可以再试，或改用本地 .adi 导入。`);      } else {
         onError(err instanceof Error ? err.message : String(err));
       }
     }

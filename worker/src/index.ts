@@ -139,11 +139,15 @@ export default {
       return json({ error: 'upstream_error', status: upstream.status }, 502, cors);
     }
 
-    // ARRL 在凭据错误时也可能返回 200 + HTML 页面，交给前端校验 ADIF 头
+    // ARRL 在凭据错误时也可能返回 200 + HTML 页面，前端用「缺少 <EOH>」识别。
     const headers = new Headers(cors);
     headers.set('Content-Type', upstream.headers.get('Content-Type') || 'text/plain; charset=utf-8');
     headers.set('Cache-Control', 'no-store');
     headers.set('X-Content-Type-Options', 'nosniff');
+    // 转发 Content-Length：前端据此判断「收够了没有」，并在字节数不足时报中断。
+    // 上游用 chunked 编码时没有该头，那就只能靠 ADIF 自己的结尾标记校验。
+    const len = upstream.headers.get('Content-Length');
+    if (len) headers.set('Content-Length', len);
 
     return new Response(upstream.body, { status: 200, headers });
   },

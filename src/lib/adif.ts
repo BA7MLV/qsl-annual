@@ -172,6 +172,16 @@ export interface AdifParserOptions {
   onProgress?: (records: number, bytes: number) => void;
 }
 
+/** 文件结束时仍残留的半截内容，用于判断是否被截断 */
+export interface ParserResidue {
+  /** 缓冲区里还留着一个没收完的 <TAG:LEN>（值还没到齐） */
+  unterminatedValue: boolean;
+  /** 缓冲区里还有 '<' 但没等到 '>' */
+  unterminatedTag: boolean;
+  /** 最后一条记录有字段但没有 <EOR>（已被 finish() 提交） */
+  unterminatedRecord: boolean;
+}
+
 export type ParseEvent =
   | { kind: 'record'; record: RawFields }
   | { kind: 'end' };
@@ -184,6 +194,18 @@ export class AdifStreamParser {
   records = 0;
   bytes = 0;
   skipped = 0;
+
+  /** 完整性信号：是否见过 <EOH> / <APP_LoTW_EOF>、头部声明的记录数 */
+  sawEoh = false;
+  sawEof = false;
+  /** APP_LoTW_NUMREC 的值；缺失或非法时为 null */
+  declaredRecords: number | null = null;
+  /** finish() 之后仍残留的半截内容 */
+  residue: ParserResidue = {
+    unterminatedValue: false,
+    unterminatedTag: false,
+    unterminatedRecord: false,
+  };
 
   constructor(private opts: AdifParserOptions = {}) {}
 
@@ -247,6 +269,16 @@ export class AdifStreamParser {
 
       if (name === 'EOH') {
         this.hasHeader = true;
+        this.sawEoh = true;
+        this.pos = gt + 1;
+        progressed = true;
+        continue;
+      }
+
+      // APP_LoTW_EOF 是「文件结束」标记，后面没有 <EOR>，不能当普通字段读。
+      // 实时记录它，用来判断这份下载是否收完。
+      if (name === 'APP_LOTW_EOF') {
+        this.sawEof = true;
         this.pos = gt + 1;
         progressed = true;
         continue;
@@ -277,6 +309,10 @@ export class AdifStreamParser {
       if (alias) {
         const value = utf8.decode(buf.subarray(valueStart, valueEnd)).trim();
         if (value) this.assign(alias, value);
+      } else if (name === 'APP_LOTW_NUMREC' && !this.hasHeader) {
+        // 头部字段：本次下载声明的 QSO 记录数，用于和实际条数比对
+        const n = Number.parseInt(utf8.decode(buf.subarray(valueStart, valueEnd)).trim(), 10);
+        this.declaredRecords = Number.isFinite(n) && n >= 0 ? n : null;
       }
       this.pos = valueEnd;
       progressed = true;
@@ -318,10 +354,40 @@ export class AdifStreamParser {
     }
   }
 
-  /** 文件结束：处理最后一条没有 <eor> 的记录 */
+  /** 文件结束：处理最后一条没有 <eor> 的记录，并记录残留的半截内容 */
   finish(): void {
     this.drain();
+    const hadPending = Boolean(this.pending.call || this.pending.date || Object.keys(this.pending).length);
     if (this.pending.call || this.pending.date) this.commit();
+    this.pending = {};
+    // drain() 之后仍留在缓冲区里的，就是没来得及收完的部分。
+    // 注意 APP_LoTW_EOF 之前可能存在的空白不算截断。
+    const rest = this.buf.subarray(this.pos);
+    let unterminatedTag = false;
+    let unterminatedValue = false;
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === LT) {
+        let gt = -1;
+        for (let j = i + 1; j < rest.length; j++) {
+          if (rest[j] === GT) { gt = j; break; }
+        }
+        if (gt === -1) unterminatedTag = true;
+        else unterminatedValue = true;
+        break;
+      }
+      // 非空白文本也算残渣：正常 ADIF 在记录之间不应有可见内容
+      if (rest[i] !== 0x0a && rest[i] !== 0x0d && rest[i] !== 0x20 && rest[i] !== 0x09) {
+        unterminatedTag = true;
+        break;
+      }
+    }
+    this.residue = {
+      unterminatedTag,
+      unterminatedValue,
+      // 最后一条有字段但没等到 <EOR>：已被上面的 commit() 顺手提交，
+      // 若文件也缺 EOF，这条记录的内容可能不完整。
+      unterminatedRecord: hadPending && !this.sawEof,
+    };
     this.opts.onProgress?.(this.records, this.bytes);
   }
 }

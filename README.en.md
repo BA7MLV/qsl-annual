@@ -19,6 +19,7 @@ To run the app on your machine, see [Local development](#local-development).
 - **Want a map and distance statistics?** Include the other station's `GRIDSQUARE` and your `MY_GRIDSQUARE` in the export. Without usable grid locators, the map or ODX may be incomplete.
 - **Want to see satellite rankings?** Include `SAT_NAME`. Contacts marked `PROP_MODE=SAT` without a name count toward the satellite total but not the rankings.
 - **Can't fetch from LoTW?** Export `lotwreport.adi` from LoTW and import it locally. If you fetch only confirmed QSOs, the report describes that subset rather than all of your contacts.
+- **How do I know the download is complete?** The app checks the two markers ARRL provides: the file must end with `<APP_LoTW_EOF>`, and the record count must match the `APP_LoTW_NUMREC` declared in the header (the same checks DecoDXLog and Aurora use). An incomplete download is retried once automatically; if it still fails, the app reports it clearly instead of building a report from half a log.
 
 ## Privacy and local storage
 

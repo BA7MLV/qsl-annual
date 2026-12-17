@@ -10,12 +10,12 @@
  *   { type: 'cancel' }
  * Worker → 主线程：
  *   { type: 'progress', payload: ParseProgress }
- *   { type: 'done', payload: ParseResult }
+ *   { type: 'done', payload: ParseResult, markers: LotwMarkers }
  *   { type: 'error', message }
  *   { type: 'cancelled' }
  */
-import { AdifStreamParser, toQsoRecord } from '../lib/adif';
-import { StatsEngine } from '../lib/stats';
+import { QsoCollector } from '../lib/parseCore';
+import type { LotwMarkers } from '../lib/lotwIntegrity';
 import type { ParseProgress, ParseResult } from '../lib/types';
 
 let cancelled = false;
@@ -40,25 +40,15 @@ interface StreamMeta {
 
 class ParseContext {
   readonly started = performance.now();
-  readonly engine: StatsEngine;
-  readonly parser: AdifStreamParser;
-  readonly stations = new Set<string>();
+  readonly collector: QsoCollector;
   size: number;
-  loaded = 0;
   lastEmit = 0;
 
   constructor(tzOffsetHours: number | undefined, size: number) {
-    this.engine = new StatsEngine({ tzOffsetHours });
     this.size = size;
-    this.parser = new AdifStreamParser({
-      progressEvery: 400,
-      onRecord: (raw) => {
-        const rec = toQsoRecord(raw);
-        if (!rec) return;
-        if (rec.station) this.stations.add(rec.station);
-        this.engine.add(rec);
-      },
-      onProgress: (count, bytes) => this.emit('parsing', bytes, count, `已解析 ${count.toLocaleString()} 条 QSO`),
+    this.collector = new QsoCollector({
+      tzOffsetHours,
+      onProgress: (phase, bytes, records, message) => this.emit(phase, bytes, records, message),
     });
   }
 
@@ -81,41 +71,13 @@ class ParseContext {
   }
 
   push(chunk: Uint8Array) {
-    this.loaded += chunk.byteLength;
-    this.parser.push(chunk);
-    this.parser.drain();
-    this.emit(
-      'parsing',
-      this.loaded,
-      this.parser.records,
-      `已读取 ${(this.loaded / 1048576).toFixed(1)} MB ${this.parser.records.toLocaleString()} 条`,
-    );
+    this.collector.push(chunk);
   }
 
   finish(): ParseResult {
-    this.parser.finish();
-    this.emit('aggregating', this.size, this.parser.records, '正在计算网格距离与年度统计…');
-    this.engine.finalizeGrids();
-    const years = this.engine.results();
-    if (years.length === 0) {
-      throw new Error('没有解析到有效的 ADIF 记录，请确认文件来自 LoTW / WSJT-X / Log4OM 等标准导出。');
-    }
-    const result: ParseResult = {
-      years,
-      primaryYear: years[0].year,
-      records: this.parser.records,
-      bytes: this.parser.bytes,
-      elapsedMs: Math.round(performance.now() - this.started),
-      skipped: this.parser.skipped + this.engine.skipped,
-      stations: [...this.stations].slice(0, 8),
-    };
-    this.emit(
-      'done',
-      this.size,
-      this.parser.records,
-      `解析完成：${this.parser.records.toLocaleString()} 条记录`,
-    );
-    post({ type: 'done', payload: result });
+    const result = this.collector.finish(this.size, performance.now() - this.started);
+    this.emit('done', this.size, result.records, `解析完成：${result.records.toLocaleString()} 条记录`);
+    post({ type: 'done', payload: result, markers: this.collector.markers() });
     return result;
   }
 }
