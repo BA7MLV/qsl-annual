@@ -1,0 +1,18 @@
+name = "qsl-annual-lotw-proxy"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+# 零存储：不绑定 KV / D1 / R2 / Durable Objects，也不开日志推送。
+# 凭据仅存在于单次请求内存中，响应体直接流式 pipe 回浏览器。
+
+[vars]
+ALLOWED_ORIGINS = "https://qsl.fan,https://www.qsl.fan"
+# GitHub Pages 项目页形如 https://<user>.github.io/<repo>/，按前缀放行
+ALLOWED_ORIGIN_SUFFIXES = "https://qsl-fan.github.io"
+
+[observability]
+# 关闭请求日志，避免任何形式的访问记录
+enabled = false
+
+[placement]
+mode = "smart"

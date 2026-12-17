@@ -1,0 +1,271 @@
+import { describe, expect, it } from 'vitest';
+import { parseAdif, toQsoRecord } from '../src/lib/adif';
+import { StatsEngine, localHour } from '../src/lib/stats';
+import { computeBadges } from '../src/lib/badges';
+import type { ParseResult } from '../src/lib/types';
+
+/** 造一条最简 ADIF 记录 */
+function rec(fields: Record<string, string | number>): string {
+  return (
+    Object.entries(fields)
+      .map(([k, v]) => `<${k}:${String(v).length}>${v}`)
+      .join(' ') + ' <EOR>\r\n'
+  );
+}
+
+function build(...lines: string[]): ParseResult {
+  const engine = new StatsEngine({ tzOffsetHours: 8 });
+  for (const raw of parseAdif(lines.join(''))) {
+    const r = toQsoRecord(raw);
+    if (r) engine.add(r);
+  }
+  engine.finalizeGrids();
+  const years = engine.results();
+  return {
+    years,
+    primaryYear: years[0].year,
+    records: years.reduce((s, y) => s + y.qsoTotal, 0),
+    bytes: 0,
+    elapsedMs: 1,
+    skipped: 0,
+    stations: [],
+  };
+}
+
+describe('年度聚合', () => {
+  it('统计 QSO / QSL / 确认率 / DXCC / 大洲', () => {
+    const result = build(
+      rec({ CALL: 'PY2AA', QSO_DATE: '20260914', TIME_ON: '235959', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'GG66', MY_GRIDSQUARE: 'OM89', DXCC: 108, CONT: 'SA', COUNTRY: 'Brazil', LOTW_QSL_RCVD: 'Y', LOTW_QSLRDATE: '20260920' }),
+      rec({ CALL: 'K1ABC', QSO_DATE: '20260101', TIME_ON: '000500', BAND: '40m', MODE: 'FT8', GRIDSQUARE: 'FN31', MY_GRIDSQUARE: 'OM89', DXCC: 291, CONT: 'NA', COUNTRY: 'United States' }),
+      rec({ CALL: 'DL1AA', QSO_DATE: '20260201', TIME_ON: '120000', BAND: '15m', MODE: 'SSB', GRIDSQUARE: 'JO31', MY_GRIDSQUARE: 'OM89', DXCC: 230, CONT: 'EU', COUNTRY: 'Germany', LOTW_QSL_RCVD: 'Y', LOTW_QSLRDATE: '20260211' }),
+    );
+
+    const y = result.years[0];
+    expect(y.year).toBe(2026);
+    expect(y.qsoTotal).toBe(3);
+    expect(y.qslTotal).toBe(2);
+    expect(y.qslRate).toBeCloseTo(66.67, 1);
+    expect(y.dxccCount).toBe(3);
+    expect(y.dxccConfirmed).toBe(2);
+    expect(y.continents.sort()).toEqual(['EU', 'NA', 'SA']);
+    expect(y.activeDays).toBe(3);
+    expect(y.bands[0].band).toBe('20m');
+    expect(y.modes.map((m) => m.label)).toContain('FT8 / FT4');
+    expect(y.fastQsl?.call).toBe('PY2AA');
+    expect(y.fastQsl?.days).toBe(6);
+  });
+
+  it('同一实体不同记录只算一个 DXCC', () => {
+    const base = { QSO_DATE: '20260301', BAND: '20m', MODE: 'FT8', MY_GRIDSQUARE: 'OM89' };
+    const result = build(
+      rec({ ...base, CALL: 'JA1AA', DXCC: 339, COUNTRY: 'Japan' }),
+      rec({ ...base, CALL: 'JA2BB', DXCC: 339, COUNTRY: 'Japan' }),
+      rec({ ...base, CALL: 'JA3CC', DXCC: 339, COUNTRY: 'Japan' }),
+    );
+    expect(result.years[0].dxccCount).toBe(1);
+    expect(result.years[0].qsoTotal).toBe(3);
+  });
+
+  it('ODX 取最大大圆距离', () => {
+    const result = build(
+      rec({ CALL: 'PY2AA', QSO_DATE: '20260501', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'GG66', MY_GRIDSQUARE: 'OM89' }),
+      rec({ CALL: 'JA1AA', QSO_DATE: '20260502', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'PM95', MY_GRIDSQUARE: 'OM89' }),
+    );
+    expect(result.years[0].odx?.call).toBe('PY2AA');
+    expect(result.years[0].odx!.distanceKm).toBeGreaterThan(16000);
+  });
+
+  it('MY_GRIDSQUARE 只出现在文件尾部时也能补算 ODX', () => {
+    const result = build(
+      rec({ CALL: 'PY2AA', QSO_DATE: '20260501', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'GG66' }),
+      rec({ CALL: 'JA1AA', QSO_DATE: '20260502', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'PM95', MY_GRIDSQUARE: 'OM89' }),
+    );
+    expect(result.years[0].odx?.call).toBe('PY2AA');
+    expect(result.years[0].odx?.myGrid).toBe('OM89');
+  });
+
+  it('地图点位：按次数降序、有经纬度、并丢掉极区', () => {
+    // OM89 北京附近出现两次，GG66 巴西一次；AA00 落在极区，不该出现在地图上
+    const result = build(
+      rec({ CALL: 'JA1AA', QSO_DATE: '20260501', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'OM89', MY_GRIDSQUARE: 'OM89' }),
+      rec({ CALL: 'JA2BB', QSO_DATE: '20260502', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'OM89', MY_GRIDSQUARE: 'OM89' }),
+      rec({ CALL: 'PY2AA', QSO_DATE: '20260503', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'GG66', MY_GRIDSQUARE: 'OM89' }),
+      rec({ CALL: 'JW1AA', QSO_DATE: '20260504', TIME_ON: '120000', BAND: '20m', MODE: 'CW', GRIDSQUARE: 'AA00', MY_GRIDSQUARE: 'OM89' }),
+    );
+    const pts = result.years[0].gridPoints;
+    expect(pts.map((p) => p.grid)).toEqual(['OM89', 'GG66']);
+    expect(pts[0].count).toBe(2);
+    expect(pts[0].lat).toBeGreaterThan(35);
+    expect(pts[1].lon).toBeLessThan(-40);
+    // 输出的纬度都该在可画的范围内
+    for (const p of pts) expect(Math.abs(p.lat)).toBeLessThanOrEqual(80);
+  });
+
+  it('深夜时段按本地时区换算', () => {
+    // UTC 14:30 → UTC+8 = 22:30 本地 → 深夜
+    expect(localHour('143000', 8)).toBeCloseTo(22.5, 2);
+    // UTC 20:00 → 本地 04:00
+    expect(localHour('200000', 8)).toBeCloseTo(4, 2);
+    // UTC 02:00 → 本地 10:00
+    expect(localHour('020000', 8)).toBeCloseTo(10, 2);
+
+    const result = build(
+      rec({ CALL: 'JA1AA', QSO_DATE: '20260401', TIME_ON: '143000', BAND: '20m', MODE: 'CW' }),
+      rec({ CALL: 'JA2BB', QSO_DATE: '20260402', TIME_ON: '020000', BAND: '20m', MODE: 'CW' }),
+    );
+    expect(result.years[0].night.count).toBe(1);
+    expect(result.years[0].night.share).toBeCloseTo(50, 0);
+  });
+
+  it('年度老友必须是重复通联：只见过一次时留空', () => {
+    const base = { QSO_DATE: '20260401', BAND: '20m', MODE: 'CW', MY_GRIDSQUARE: 'OM89' };
+    const once = build(
+      rec({ ...base, CALL: 'JA1AA' }),
+      rec({ ...base, CALL: 'JA2BB' }),
+    ).years[0];
+    expect(once.buddy).toBeNull();
+
+    const twice = build(
+      rec({ ...base, CALL: 'JA1AA' }),
+      rec({ ...base, CALL: 'JA1AA', QSO_DATE: '20260601' }),
+      rec({ ...base, CALL: 'JA2BB' }),
+    ).years[0];
+    expect(twice.buddy).toEqual({ call: 'JA1AA', count: 2, days: 2 });
+  });
+
+  it('常用卫星按年计数，按次数降序，同次数按名称排序', () => {
+    const base = { CALL: 'JA1AA', QSO_DATE: '20260601', BAND: '2m', MODE: 'FM' };
+    const result = build(
+      rec({ ...base, PROP_MODE: 'SAT', SAT_NAME: 'RS-44' }),
+      rec({ ...base, PROP_MODE: 'SAT', SAT_NAME: 'SO-50' }),
+      rec({ ...base, SAT_NAME: ' so-50 ' }),
+      rec({ ...base, SAT_NAME: 'AO-91' }),
+      rec({ ...base, PROP_MODE: 'sat', SAT_NAME: '  ' }),
+      rec({ ...base, PROP_MODE: 'TR' }),
+      rec({ ...base, QSO_DATE: '20250601', SAT_NAME: 'RS-44' }),
+      rec({ ...base, QSO_DATE: '20240601' }),
+    );
+    expect(result.years[0].satellites).toEqual({
+      count: 5,
+      names: ['AO-91', 'RS-44', 'SO-50'],
+      byName: [
+        { name: 'SO-50', count: 2 },
+        { name: 'AO-91', count: 1 },
+        { name: 'RS-44', count: 1 },
+      ],
+    });
+    expect(result.years[1].satellites).toEqual({
+      count: 1,
+      names: ['RS-44'],
+      byName: [{ name: 'RS-44', count: 1 }],
+    });
+    expect(result.years[2].satellites).toEqual({ count: 0, names: [], byName: [] });
+  });
+
+  it('按年区分月球反射和卫星通联，并把空间站的不同写法合并为 ISS', () => {
+    const base = { CALL: 'JA1AA', QSO_DATE: '20260601', BAND: '2m', MODE: 'FM' };
+    const { years: [current, moonOnly, terrestrial] } = build(
+      rec({ ...base, PROP_MODE: ' eme ', SAT_NAME: 'SO-50' }), // 传播方式明确时，不把同一条记录算成卫星
+      rec({ ...base, PROP_MODE: 'SAT', SAT_NAME: ' iss ' }),
+      rec({ ...base, SAT_NAME: 'ARISS' }),
+      rec({ ...base, SAT_NAME: 'International Space Station' }),
+      rec({ ...base, SAT_NAME: 'RS-44' }),
+      rec({ ...base, PROP_MODE: 'SAT' }),
+      rec({ ...base, QSO_DATE: '20250601', PROP_MODE: 'EME' }),
+      rec({ ...base, QSO_DATE: '20240601', CALL: 'RS0ISS', COMMENT: 'ISS EME' }),
+    );
+
+    expect(current.emeCount).toBe(1);
+    expect(current.satellites).toEqual({
+      count: 5,
+      names: ['ISS', 'RS-44'],
+      byName: [{ name: 'ISS', count: 3 }, { name: 'RS-44', count: 1 }],
+    });
+    expect(moonOnly.emeCount).toBe(1);
+    expect(moonOnly.satellites.count).toBe(0);
+    expect(terrestrial.emeCount).toBe(0);
+    expect(terrestrial.satellites.count).toBe(0);
+  });
+});
+
+describe('称号引擎', () => {
+  it('卫星通联优先成为主称号', () => {
+    const result = build(
+      ...Array.from({ length: 12 }, (_, i) =>
+        rec({
+          CALL: `JA${i}XAA`,
+          QSO_DATE: `2026060${(i % 9) + 1}`,
+          TIME_ON: '120000',
+          BAND: '2m',
+          MODE: 'FM',
+          PROP_MODE: 'SAT',
+          SAT_NAME: i % 2 ? 'SO-50' : 'RS-44',
+          DXCC: 339,
+        }),
+      ),
+    );
+    const badges = computeBadges(result.years[0]);
+    expect(badges.main.id).toBe('sat');
+    expect(badges.subs.length).toBe(3);
+  });
+
+  it('无卫星但有 CW 时不会错报卫星', () => {
+    const result = build(
+      ...Array.from({ length: 40 }, (_, i) =>
+        rec({
+          CALL: `DL${i}AA`,
+          QSO_DATE: `2026060${(i % 9) + 1}`,
+          TIME_ON: '120000',
+          BAND: '20m',
+          MODE: 'CW',
+          APP_LOTW_MODEGROUP: 'CW',
+          DXCC: 230,
+        }),
+      ),
+    );
+    const badges = computeBadges(result.years[0]);
+    expect(badges.main.id).not.toBe('sat');
+    expect(badges.all.map((b) => b.id)).toContain('cw');
+  });
+
+  it('只有传播模式而没有卫星名称时不猜测卫星数量', () => {
+    const result = build(rec({ CALL: 'JA1AA', QSO_DATE: '20260601', BAND: '2m', MODE: 'FM', PROP_MODE: 'SAT' }));
+    expect(result.years[0].satellites).toEqual({ count: 1, names: [], byName: [] });
+    expect(computeBadges(result.years[0]).all.find((b) => b.id === 'sat')?.short).toBe('1 次卫星通联');
+  });
+
+  it('全部称号数量有上限且 subs 恰好 3 个', () => {
+    const result = build(
+      rec({ CALL: 'JA1AA', QSO_DATE: '20260401', TIME_ON: '143000', BAND: '20m', MODE: 'CW' }),
+    );
+    const badges = computeBadges(result.years[0]);
+    expect(badges.subs).toHaveLength(3);
+    expect(badges.all.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('换过 QTH：只取出现最多的网格，不再列出全部出发点', () => {
+    const base = { QSO_DATE: '20260501', TIME_ON: '120000', BAND: '20m', MODE: 'CW' };
+    const result = build(
+      rec({ ...base, CALL: 'JA1AA', GRIDSQUARE: 'PM95', MY_GRIDSQUARE: 'OM89' }),
+      rec({ ...base, QSO_DATE: '20260502', CALL: 'JA2BB', GRIDSQUARE: 'PM95', MY_GRIDSQUARE: 'OM89' }),
+      rec({ ...base, QSO_DATE: '20260601', CALL: 'JA3CC', GRIDSQUARE: 'PM95', MY_GRIDSQUARE: 'PM95' }),
+      rec({ ...base, QSO_DATE: '20260701', CALL: 'JA4DD', GRIDSQUARE: 'PM95', MY_GRIDSQUARE: 'QM07' }),
+    );
+    const y = result.years[0];
+    expect(y.myGrid).toBe('OM89');
+    expect(y).not.toHaveProperty('myGrids');
+    expect(y).not.toHaveProperty('myGridTotal');
+  });
+});
+
+describe('咕咕咕', () => {
+  const year = build(rec({ CALL: 'JA1AA', QSO_DATE: '20260401', TIME_ON: '143000', BAND: '20m', MODE: 'CW' })).years[0];
+  it.each([[1, 1], [30, 7], [10, 3]])('%i 次通联、%i 天活跃时成为主称号', (qsoTotal, activeDays) => {
+    const result = computeBadges({ ...year, qsoTotal, activeDays });
+    expect(result.main).toMatchObject({ id: 'coo', title: '咕咕咕', icon: '🐦' });
+    expect(result.main.short).toBe(`活跃 ${activeDays} 天 · ${qsoTotal} 次通联`);
+  });
+  it.each([[31, 1], [8, 8], [0, 0], [100, 20]])('%i 次通联、%i 天时不出现', (qsoTotal, activeDays) => {
+    expect(computeBadges({ ...year, qsoTotal, activeDays }).all.some(b => b.id === 'coo')).toBe(false);
+  });
+});

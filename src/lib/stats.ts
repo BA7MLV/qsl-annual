@@ -1,0 +1,437 @@
+/**
+ * 年度统计聚合器：单 pass 收集，按年分组，最后一次性产出 YearStats。
+ * 称号引擎与 UI 只读产出结果，不再二次扫描原始记录。
+ */
+import type { BandStat, ModeGroup, ModeStat, OdxRecord, QsoRecord, YearStats } from './types';
+import { canonicalMode } from './adif';
+import { gridDistanceKm, gridToLatLon } from './maidenhead';
+
+const CONTINENT_NAMES: Record<string, string> = {
+  AF: '非洲',
+  AS: '亚洲',
+  EU: '欧洲',
+  NA: '北美',
+  SA: '南美',
+  OC: '大洋洲',
+  AN: '南极洲',
+};
+
+const ISS_NAMES = new Set(['ISS', 'ARISS', 'INTERNATIONAL SPACE STATION']);
+
+/** 大洲的中文名；没有收录的代码原样返回 */
+export function continentName(code: string): string {
+  const c = code.toUpperCase();
+  return CONTINENT_NAMES[c] ?? c;
+}
+
+export function continentLabel(code: string): string {
+  const c = code.toUpperCase();
+  return CONTINENT_NAMES[c] ? `${c} ${CONTINENT_NAMES[c]}` : c;
+}
+
+interface YearBucket {
+  year: number;
+  qso: number;
+  qsl: number;
+  stations: Map<string, number>;
+  /** DXCC 实体 → 次数 */
+  dxcc: Map<string, number>;
+  dxccConfirmed: Set<string>;
+  continents: Set<string>;
+  daily: Map<string, number>;
+  bands: Map<string, { qso: number; qsl: number }>;
+  modes: Map<string, { label: string; count: number; group: ModeGroup }>;
+  groups: Record<ModeGroup, number>;
+  byHour: number[];
+  night: number;
+  morning: number;
+  weekend: number;
+  emeCount: number;
+  satellites: { count: number; byName: Map<string, number> };
+  grids: Set<string>;
+  /** 网格 → 出现次数：地图上的点按通联次数分大小 */
+  gridCounts: Map<string, number>;
+  months: number[];
+  buddies: Map<string, { count: number; days: Set<string> }>;
+  fastQsl: { call: string; qsoDate: string; qslDate: string; days: number } | null;
+  myGrids: Map<string, number>;
+  fallbackGrid: string;
+  /** 尚未确定本方网格时的延迟候选（受上限约束），finalize 后补算 */
+  deferred: OdxCandidate[];
+  odx: OdxRecord | null;
+  odxList: OdxRecord[];
+  routeSample: Map<string, string>;
+  minDate: string;
+  maxDate: string;
+  countries: Map<string, number>;
+}
+
+interface OdxCandidate {
+  call: string;
+  grid: string;
+  band: string;
+  mode: string;
+  date: string;
+  country?: string;
+}
+
+/** 延迟候补上限：只用于「本方网格尚不可知」的前若干条记录 */
+const MAX_DEFERRED = 20000;
+
+export interface AggregateOptions {
+  /** 本地时区偏移（小时，东八区 = 8）；默认读取运行环境 */
+  tzOffsetHours?: number;
+}
+
+/** 把 UTC 的 TIME_ON 换算成本地小时（0–24 的浮点，保留分钟） */
+export function localHour(timeOn: string, offsetHours?: number): number {
+  const hh = Number.parseInt(timeOn.slice(0, 2) || '0', 10) || 0;
+  const mm = Number.parseInt(timeOn.slice(2, 4) || '0', 10) || 0;
+  let offset = offsetHours;
+  if (offset === undefined) offset = -new Date().getTimezoneOffset() / 60;
+  const total = hh * 60 + mm + offset * 60;
+  return ((((total % 1440) + 1440) % 1440) / 60) % 24;
+}
+
+function dayDiff(a: string, b: string): number {
+  const pa = Date.UTC(Number(a.slice(0, 4)), Number(a.slice(4, 6)) - 1, Number(a.slice(6, 8)));
+  const pb = Date.UTC(Number(b.slice(0, 4)), Number(b.slice(4, 6)) - 1, Number(b.slice(6, 8)));
+  return Math.round((pb - pa) / 86400000);
+}
+
+/** 地图上最多画多少个网格点：再多也看不出差别，只会拖慢每一帧 */
+const MAX_MAP_POINTS = 400;
+
+/**
+ * 网格 → 地图点位。丢掉没有经纬度或落在极区的网格，按通联次数降序截断。
+ * 极区（|lat| > 80）在球面上挤成一团，画出来是一坨点，不如不画。
+ */
+function gridPoints(counts: Map<string, number>): YearStats['gridPoints'] {
+  const out: YearStats['gridPoints'] = [];
+  for (const [grid, count] of counts) {
+    const ll = gridToLatLon(grid);
+    if (!ll) continue;
+    if (Math.abs(ll.lat) > 80) continue;
+    out.push({ grid, lat: ll.lat, lon: ll.lon, count });
+  }
+  out.sort((x, y) => y.count - x.count);
+  return out.slice(0, MAX_MAP_POINTS);
+}
+
+export class StatsEngine {
+  private buckets = new Map<number, YearBucket>();
+  totalRecords = 0;
+  skipped = 0;
+
+  constructor(private opts: AggregateOptions = {}) {}
+
+  add(rec: QsoRecord): void {
+    this.totalRecords++;
+    const year = Number(rec.date.slice(0, 4));
+    if (!Number.isFinite(year) || year < 1945 || year > 2100) {
+      this.skipped++;
+      return;
+    }
+    const b = this.bucket(year);
+    const confirmed = rec.qslRcvd === 'Y';
+
+    b.qso++;
+    if (confirmed) b.qsl++;
+    if (rec.station) b.stations.set(rec.station, (b.stations.get(rec.station) ?? 0) + 1);
+
+    const dxccKey = rec.dxcc ? `#${rec.dxcc}` : rec.country || rec.call.slice(0, 2);
+    b.dxcc.set(dxccKey, (b.dxcc.get(dxccKey) ?? 0) + 1);
+    if (confirmed) b.dxccConfirmed.add(dxccKey);
+    if (rec.cont) b.continents.add(rec.cont.toUpperCase());
+    if (rec.country) b.countries.set(rec.country, (b.countries.get(rec.country) ?? 0) + 1);
+
+    b.daily.set(rec.date, (b.daily.get(rec.date) ?? 0) + 1);
+
+    const band = b.bands.get(rec.band) ?? { qso: 0, qsl: 0 };
+    band.qso++;
+    if (confirmed) band.qsl++;
+    b.bands.set(rec.band, band);
+
+    const cm = canonicalMode(rec.mode, rec.submode);
+    const mode = b.modes.get(cm.key) ?? { label: cm.label, count: 0, group: cm.group };
+    mode.count++;
+    b.modes.set(cm.key, mode);
+    b.groups[rec.modeGroup]++;
+
+    const hour = localHour(rec.timeOn, this.opts.tzOffsetHours);
+    const hIdx = Math.floor(hour) % 24;
+    b.byHour[hIdx]++;
+    if (hour >= 22 || hour < 2) b.night++;
+    if (hour >= 5 && hour < 8) b.morning++;
+
+    const utc = new Date(
+      Date.UTC(Number(rec.date.slice(0, 4)), Number(rec.date.slice(4, 6)) - 1, Number(rec.date.slice(6, 8))),
+    );
+    const dow = utc.getUTCDay();
+    if (dow === 0 || dow === 6) b.weekend++;
+
+    if (rec.propMode === 'EME') {
+      b.emeCount++;
+    } else if (rec.propMode === 'SAT' || rec.satName) {
+      b.satellites.count++;
+      if (rec.satName) {
+        const name = ISS_NAMES.has(rec.satName) ? 'ISS' : rec.satName;
+        const counts = b.satellites.byName;
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    if (rec.grid) {
+      b.grids.add(rec.grid);
+      b.gridCounts.set(rec.grid, (b.gridCounts.get(rec.grid) ?? 0) + 1);
+    }
+    if (rec.myGrid) b.myGrids.set(rec.myGrid, (b.myGrids.get(rec.myGrid) ?? 0) + 1);
+
+    b.months[Number(rec.date.slice(4, 6)) - 1]++;
+
+    const buddy = b.buddies.get(rec.call) ?? { count: 0, days: new Set<string>() };
+    buddy.count++;
+    buddy.days.add(rec.date);
+    b.buddies.set(rec.call, buddy);
+
+    if (confirmed && rec.qslDate) {
+      const d = dayDiff(rec.date, rec.qslDate);
+      if (d >= 0 && (!b.fastQsl || d < b.fastQsl.days)) {
+        b.fastQsl = { call: rec.call, qsoDate: rec.date, qslDate: rec.qslDate, days: d };
+      }
+    }
+
+    if (rec.grid) {
+      const myGrid = rec.myGrid || b.fallbackGrid;
+      if (myGrid) {
+        this.considerOdx(b, rec.grid, myGrid, rec);
+      } else if (b.deferred.length < MAX_DEFERRED) {
+        // 本方网格在文件前部没出现时先缓存，finalize 时再算
+        b.deferred.push({
+          call: rec.call,
+          grid: rec.grid,
+          band: rec.band,
+          mode: rec.mode,
+          date: rec.date,
+          country: rec.country,
+        });
+      }
+    }
+
+    if (!b.minDate || rec.date < b.minDate) b.minDate = rec.date;
+    if (!b.maxDate || rec.date > b.maxDate) b.maxDate = rec.date;
+  }
+
+  private considerOdx(b: YearBucket, grid: string, myGrid: string, rec: QsoRecord): void {
+    const km = gridDistanceKm(myGrid, grid);
+    if (km === null) return;
+    const odx: OdxRecord = {
+      call: rec.call,
+      distanceKm: Math.round(km),
+      grid,
+      myGrid,
+      band: rec.band,
+      mode: rec.mode,
+      date: rec.date,
+      country: rec.country,
+    };
+    if (!b.odx || odx.distanceKm > b.odx.distanceKm) b.odx = odx;
+    // 最远榜通常集中在少数网格，另取分散的实际线路供地球展示。
+    if (rec.myGrid && km >= 1000 && km <= 13890 && b.routeSample.size < 48) {
+      b.routeSample.set(grid, myGrid);
+    }
+    if (b.odxList.length < 5000) b.odxList.push(odx);
+  }
+
+  private bucket(year: number): YearBucket {
+    let b = this.buckets.get(year);
+    if (!b) {
+      b = {
+        year,
+        qso: 0,
+        qsl: 0,
+        stations: new Map(),
+        dxcc: new Map(),
+        dxccConfirmed: new Set(),
+        continents: new Set(),
+        daily: new Map(),
+        bands: new Map(),
+        modes: new Map(),
+        groups: { CW: 0, DATA: 0, PHONE: 0, OTHER: 0 },
+        byHour: new Array(24).fill(0),
+        night: 0,
+        morning: 0,
+        weekend: 0,
+        emeCount: 0,
+        satellites: { count: 0, byName: new Map() },
+        grids: new Set(),
+        gridCounts: new Map(),
+        months: new Array(12).fill(0),
+        buddies: new Map(),
+        fastQsl: null,
+        myGrids: new Map(),
+        fallbackGrid: '',
+        deferred: [],
+        odx: null,
+        odxList: [],
+        routeSample: new Map(),
+        minDate: '',
+        maxDate: '',
+        countries: new Map(),
+      };
+      this.buckets.set(year, b);
+    }
+    return b;
+  }
+
+  /** 记录本方网格候选：优先使用出现最多的 MY_GRIDSQUARE */
+  finalizeGrids(): void {
+    for (const b of this.buckets.values()) {
+      let best = '';
+      let bestCount = 0;
+      for (const [grid, count] of b.myGrids) {
+        if (count > bestCount) {
+          best = grid;
+          bestCount = count;
+        }
+      }
+      b.fallbackGrid = best;
+      if (best && b.deferred.length) {
+        for (const c of b.deferred) {
+          this.considerOdx(
+            b,
+            c.grid,
+            best,
+            { call: c.call, date: c.date, timeOn: '000000', band: c.band, mode: c.mode, country: c.country, modeGroup: 'OTHER' },
+          );
+        }
+        b.deferred = [];
+      }
+    }
+  }
+
+  get years(): number[] {
+    return [...this.buckets.keys()].sort((a, b) => b - a);
+  }
+
+  /** 主呼号：各年中出现最多的 STATION_CALLSIGN */
+  get callsign(): string {
+    const counts = new Map<string, number>();
+    for (const b of this.buckets.values()) {
+      for (const [station, n] of b.stations) counts.set(station, (counts.get(station) ?? 0) + n);
+    }
+    let best = '';
+    let n = 0;
+    for (const [call, count] of counts) {
+      if (count > n) {
+        best = call;
+        n = count;
+      }
+    }
+    return best;
+  }
+
+  result(year: number): YearStats {
+    const b = this.buckets.get(year);
+    if (!b) throw new Error(`没有 ${year} 年的通联记录`);
+
+    const qslRate = b.qso ? (b.qsl / b.qso) * 100 : 0;
+    const bands: BandStat[] = [...b.bands.entries()]
+      .map(([band, v]) => ({
+        band,
+        qso: v.qso,
+        qsl: v.qsl,
+        rate: v.qso ? (v.qsl / v.qso) * 100 : 0,
+        share: b.qso ? (v.qso / b.qso) * 100 : 0,
+      }))
+      .sort((x, y) => y.qso - x.qso);
+
+    const modes: ModeStat[] = [...b.modes.values()]
+      .map((m) => ({
+        label: m.label,
+        count: m.count,
+        share: b.qso ? (m.count / b.qso) * 100 : 0,
+        group: m.group,
+      }))
+      .sort((x, y) => y.count - x.count);
+
+    let peakDate = '';
+    let peakCount = 0;
+    for (const [date, count] of b.daily) {
+      if (count > peakCount) {
+        peakDate = date;
+        peakCount = count;
+      }
+    }
+
+    // 「年度电波老友」必须是重复通联：只见过一次的人不算老友，
+    // 此时保持 null，让界面落到「还没有重复通联」的说明。
+    let buddy: YearStats['buddy'] = null;
+    for (const [call, v] of b.buddies) {
+      if (v.count < 2) continue;
+      if (!buddy || v.count > buddy.count) buddy = { call, count: v.count, days: v.days.size };
+    }
+
+    const hourTotal = b.byHour.reduce((a, c) => a + c, 0) || 1;
+    let peakHour = 0;
+    for (let i = 1; i < 24; i++) if (b.byHour[i] > b.byHour[peakHour]) peakHour = i;
+
+    const topCountries = [...b.countries.entries()]
+      .map(([country, count]) => ({ country, count }))
+      .sort((x, y) => y.count - x.count)
+      .slice(0, 8);
+
+    const odxList = [...b.odxList].sort((x, y) => y.distanceKm - x.distanceKm).slice(0, 12);
+    const satellitesByName = [...b.satellites.byName]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'en'));
+
+    return {
+      year: b.year,
+      callsign: this.callsign,
+      qsoTotal: b.qso,
+      qslTotal: b.qsl,
+      qslRate,
+      dxccCount: b.dxcc.size,
+      dxccConfirmed: b.dxccConfirmed.size,
+      dxccList: [...b.dxcc.keys()].slice(0, 120),
+      continents: [...b.continents].sort(),
+      activeDays: b.daily.size,
+      dailyCounts: Object.fromEntries(b.daily),
+      peak: { date: peakDate, count: peakCount },
+      bands,
+      modes,
+      modeGroups: b.groups,
+      odx: b.odx,
+      odxList,
+      routeSample: Array.from(b.routeSample, ([grid, myGrid]) => ({ grid, myGrid })),
+      buddy,
+      fastQsl: b.fastQsl,
+      night: {
+        count: b.night,
+        share: (b.night / hourTotal) * 100,
+        peakHour,
+        peakHourCount: b.byHour[peakHour],
+      },
+      morning: { count: b.morning, share: (b.morning / hourTotal) * 100 },
+      weekendShare: (b.weekend / hourTotal) * 100,
+      emeCount: b.emeCount,
+      satellites: {
+        count: b.satellites.count,
+        names: [...b.satellites.byName.keys()].sort(),
+        byName: satellitesByName,
+      },
+      grids: { count: b.grids.size, sample: [...b.grids].slice(0, 12) },
+      gridPoints: gridPoints(b.gridCounts),
+      months: b.months,
+      byHour: b.byHour,
+      topCountries,
+      myGrid: b.fallbackGrid,
+      firstDate: b.minDate || null,
+      lastDate: b.maxDate || null,
+    };
+  }
+
+  results(): YearStats[] {
+    return this.years.map((y) => this.result(y));
+  }
+}

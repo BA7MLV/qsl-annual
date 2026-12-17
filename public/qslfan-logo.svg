@@ -1,0 +1,29 @@
+<svg width="99" height="22" viewBox="0 0 99 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="3.36475" width="25" height="3" transform="rotate(15 3.36475 0)" fill="#95CBFF"/>
+<rect x="0.776611" y="9.65918" width="25" height="3" transform="rotate(15 0.776611 9.65918)" fill="#95CBFF"/>
+<rect x="3.10596" y="0.96582" width="3" height="12" transform="rotate(15 3.10596 0.96582)" fill="#95CBFF"/>
+<rect x="24.3563" y="6.66016" width="3" height="12" transform="rotate(15 24.3563 6.66016)" fill="#95CBFF"/>
+<rect y="6" width="25" height="3" fill="#0584FF"/>
+<rect x="29" y="6" width="14" height="3" fill="#333333"/>
+<rect x="29" y="11" width="14" height="3" fill="#333333"/>
+<rect x="29" y="16" width="14" height="3" fill="#333333"/>
+<rect x="29" y="9" width="4" height="4" fill="#333333"/>
+<rect x="39" y="14" width="4" height="4" fill="#333333"/>
+<rect y="16" width="25" height="3" fill="#0584FF"/>
+<rect y="7" width="3" height="12" fill="#0584FF"/>
+<rect x="22" y="7" width="3" height="12" fill="#0584FF"/>
+<rect x="46" y="19" width="3" height="10" transform="rotate(-90 46 19)" fill="#333333"/>
+<rect width="3" height="10" transform="matrix(-3.02617e-08 1 1 6.31387e-08 63 6)" fill="#666666"/>
+<rect width="3" height="11" transform="matrix(-4.37114e-08 1 1 4.37114e-08 75 6)" fill="#666666"/>
+<rect width="3" height="10" transform="matrix(-4.37114e-08 1 1 4.37114e-08 88 6)" fill="#666666"/>
+<rect width="3" height="10" transform="matrix(-3.02617e-08 1 1 6.31387e-08 63 12)" fill="#666666"/>
+<rect width="3" height="11" transform="matrix(-4.37114e-08 1 1 4.37114e-08 75 12)" fill="#666666"/>
+<rect x="45" y="6" width="4" height="13" fill="#333333"/>
+<rect width="4" height="13" transform="matrix(1 0 0 -1 63 19)" fill="#666666"/>
+<rect width="3" height="13" transform="matrix(1 0 0 -1 75 19)" fill="#666666"/>
+<rect width="4" height="13" transform="matrix(1 0 0 -1 88 19)" fill="#666666"/>
+<rect width="3" height="13" transform="matrix(1 0 0 -1 83 19)" fill="#666666"/>
+<rect width="4" height="13" transform="matrix(1 0 0 -1 95 19)" fill="#666666"/>
+<path d="M21 18.168L23.8284 15.3395L27.364 18.8751L24.5355 21.7035L21 18.168Z" fill="#0584FF"/>
+<rect x="58" y="19" width="3" height="3" transform="rotate(-90 58 19)" fill="#333333"/>
+</svg>

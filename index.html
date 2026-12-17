@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="QSL Year：拉取 LoTW 或导入本地 ADIF，在浏览器本地生成业余无线电年度 Bento 总结与分享海报。零后端存储，Actions 可验证构建。"
+    />
+ <title>QSL Year 业余无线电年度总结</title>
+    <!-- 支持 Open Graph 的平台转发链接时的卡片标题、描述与缩略图 -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="QSL Year 我的业余无线电年度总结" />
+    <meta
+      property="og:description"
+      content="拉取 LoTW 或导入本地 ADIF 生成一张年度 Bento 海报。纯本地运算 零后端存储。"
+    />
+    <!-- og:image 必须是绝对地址；默认取协议相对路径，运行时按当前站点补成完整 URL。
+         想换成自定义封面：把图片放到 public/share-card.png -->
+    <meta property="og:image" content="//qsl.fan/share-card.png" />
+    <meta name="format-detection" content="telephone=no" />
+    <script>
+      // 默认跟随系统，手动设置仅接受 light / dark。
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem('qsl-theme'); } catch (_) {}
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark' || (savedTheme !== 'light' && prefersDark));
+    </script>
+    <script>
+      // 分享卡片缩略图：把占位的 og:image 换成当前站点下的绝对 URL（微信只认绝对 URL）
+      try {
+        const og = document.querySelector('meta[property="og:image"]');
+        const dir = location.pathname.replace(/[^/]*$/, '');
+        if (og) og.setAttribute('content', new URL(dir + 'share-card.png', location.origin).href);
+        const ogUrl = document.createElement('meta');
+        ogUrl.setAttribute('property', 'og:url');
+        ogUrl.setAttribute('content', location.href);
+        document.head.appendChild(ogUrl);
+      } catch (_) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,1348 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   分享海报上的呼号：Times New Roman 斜体。
+   拉丁字形用 Tinos 斜体（度量与 Times New Roman 兼容，仅拉丁子集，19 KB），
+   系统有 Times New Roman 时（macOS / iOS / Windows）直接用系统字体。
+   字体文件随构建打成带哈希的资源；导出 PNG 时 html-to-image 会把它
+   读取成 data URL 内嵌进克隆文档，所以图里的斜体与屏幕一致。
+   ============================================================ */
+@font-face {
+  font-family: 'QSL Serif';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/tinos-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ============================================================
+ 设计令牌：4px 网格 r = R − p 嵌套圆角 u 缩放的五层材质阴影
+   ============================================================ */
+:root {
+  --r-card: 32px;
+  --p-card: 20px;
+  --r-panel: 12px;
+  --r-chip: 4px;
+  --r-pill: 9999px;
+
+  --ease-continuous: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-screen: 480ms;
+  --dur-panel: 380ms;
+  --dur-ind: 400ms;
+  /* 内容尺寸变化（高度/宽度/比例）：桌面约为移动端的 2/3 */
+  --dur-content: 240ms;
+
+  --sticker-edge: #ffffff;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --dur-screen: 320ms;
+    --dur-panel: 260ms;
+    --dur-ind: 270ms;
+    --dur-content: 160ms;
+  }
+}
+
+.dark {
+  --sticker-edge: #1c1c1e;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  @apply bg-apple-bg text-[#1D1D1F] dark:bg-apple-darkBg dark:text-[#F5F5F7];
+  transition: background-color 300ms var(--ease-continuous), color 300ms var(--ease-continuous);
+}
+
+::selection {
+  background: rgb(0 122 255 / 0.22);
+}
+
+/* 连续圆角渐进增强（Chrome 139+ 的 corner-shape） */
+@supports (corner-shape: superellipse(1.25)) {
+  :where(.r-continuous) {
+    corner-shape: superellipse(1.25);
+  }
+  .r-round,
+  .pill,
+  .rounded-full,
+  .apple-switch,
+  .apple-switch-thumb {
+    corner-shape: round;
+  }
+}
+
+/*
+ * 页面滚动条不再在这里改：站里原有的一条 ::-webkit-scrollbar 会把覆盖式滚动条
+ * 变成占宽度的（macOS 设置「滚动时显示」也会被它占掉），所以整段去掉了。
+ * 页面由 src/components/scroll/ScrollArea.tsx 的整页标尺在右缘画一条细的；
+ * 菜单、弹窗、横向滚动的行保持各自的原样。
+ */
+
+/* ============================================================
+   五变体中性灰拟物按钮：所有尺寸随 --u 等比缩放
+   ============================================================ */
+@layer components {
+  .btn {
+    --u: 1px;
+    --btn-bg: linear-gradient(180deg, #ffffff 0%, #f4f5f7 100%);
+    --btn-bg-hover: linear-gradient(180deg, #ffffff 0%, #f8f9fa 100%);
+    --btn-bg-active: linear-gradient(180deg, #eceef1 0%, #f8f9fa 100%);
+    --btn-border: rgb(15 23 42 / 0.14);
+    --btn-color: #1f2937;
+    --btn-text-shadow: none;
+
+    --btn-hi: inset 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.92);
+    --btn-shade: inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.06);
+    --btn-in-pad: inset 0 0 0 transparent;
+    --btn-drop-1: 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(15 23 42 / 0.06);
+    --btn-drop-2: 0 calc(4 * var(--u)) calc(10 * var(--u)) calc(-3 * var(--u)) rgb(15 23 42 / 0.09);
+    --btn-drop-2-hover: 0 calc(8 * var(--u)) calc(16 * var(--u)) calc(-5 * var(--u)) rgb(15 23 42 / 0.12);
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.14);
+    --btn-shade-active: inset 0 0 0 transparent;
+    --btn-drop-1-active: 0 calc(1 * var(--u)) calc(1 * var(--u)) rgb(15 23 42 / 0.05);
+    --btn-drop-2-active: 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.9);
+
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(8 * var(--u));
+    height: calc(40 * var(--u));
+    padding: 0 calc(18 * var(--u));
+    border-radius: calc(8 * var(--u));
+    border: calc(1 * var(--u)) solid var(--btn-border);
+    background: var(--btn-bg);
+    color: var(--btn-color);
+    font-size: calc(14 * var(--u));
+    font-weight: 600;
+    line-height: 1;
+    text-shadow: var(--btn-text-shadow);
+    box-shadow: var(--btn-hi), var(--btn-shade), var(--btn-in-pad), var(--btn-drop-1), var(--btn-drop-2);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition:
+      transform 120ms ease,
+      box-shadow 140ms ease,
+      background 160ms ease,
+      color 160ms ease,
+      border-color 160ms ease;
+  }
+
+  .btn-md {
+    --u: 1px;
+  }
+  .btn-lg {
+    --u: calc(16px / 14);
+  }
+  .btn svg {
+    width: calc(16 * var(--u));
+    height: calc(16 * var(--u));
+    flex-shrink: 0;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--btn-bg-hover);
+    box-shadow: var(--btn-hi), var(--btn-shade), var(--btn-in-pad), var(--btn-drop-1), var(--btn-drop-2-hover);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(var(--u));
+    background: var(--btn-bg-active);
+    box-shadow: var(--btn-hi-active), var(--btn-shade-active), var(--btn-in-pad), var(--btn-drop-1-active),
+      var(--btn-drop-2-active);
+  }
+
+  .btn:focus-visible {
+    outline: calc(2 * var(--u)) solid rgb(15 23 42 / 0.45);
+    outline-offset: calc(2 * var(--u));
+  }
+  .dark .btn:focus-visible {
+    outline-color: rgb(255 255 255 / 0.55);
+  }
+  .btn:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .btn-primary {
+    --btn-bg: linear-gradient(180deg, #404859 0%, #273042 100%);
+    --btn-bg-hover: linear-gradient(180deg, #4a5367 0%, #2e384d 100%);
+    --btn-bg-active: linear-gradient(180deg, #212838 0%, #374052 100%);
+    --btn-border: #12161f;
+    --btn-color: #ffffff;
+    --btn-text-shadow: 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.28);
+    --btn-hi: inset 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.18);
+    --btn-shade: inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.22);
+    --btn-drop-1: 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(15 23 42 / 0.18);
+    --btn-drop-2: 0 calc(4 * var(--u)) calc(10 * var(--u)) calc(-3 * var(--u)) rgb(15 23 42 / 0.28);
+    --btn-drop-2-hover: 0 calc(8 * var(--u)) calc(16 * var(--u)) calc(-5 * var(--u)) rgb(15 23 42 / 0.36);
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.4);
+    --btn-drop-1-active: 0 calc(1 * var(--u)) calc(1 * var(--u)) rgb(15 23 42 / 0.12);
+    --btn-drop-2-active: 0 0 0 transparent;
+  }
+
+  .btn-secondary {
+    --btn-bg: linear-gradient(180deg, #ffffff 0%, #f4f5f7 100%);
+    --btn-bg-hover: linear-gradient(180deg, #ffffff 0%, #f9fafb 100%);
+    --btn-bg-active: linear-gradient(180deg, #eaecef 0%, #f7f8fa 100%);
+    --btn-border: rgb(15 23 42 / 0.14);
+    --btn-color: #1e293b;
+    --btn-hi: inset 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.96);
+    --btn-shade: inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.06);
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.14);
+    --btn-drop-2-active: 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.9);
+    --btn-muted: #1e293b;
+  }
+
+  .btn-tertiary {
+    --btn-bg: linear-gradient(180deg, #f3f4f6 0%, #e7e9ec 100%);
+    --btn-bg-hover: linear-gradient(180deg, #f7f8fa 0%, #eceef1 100%);
+    --btn-bg-active: linear-gradient(180deg, #dfe2e6 0%, #ecedf0 100%);
+    --btn-border: rgb(15 23 42 / 0.1);
+    --btn-color: #334155;
+    --btn-hi: inset 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.85);
+    --btn-shade: inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.06);
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.15);
+    --btn-drop-2-active: 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.9);
+  }
+
+  .btn-ghost {
+    --btn-bg: transparent;
+    --btn-bg-hover: rgb(15 23 42 / 0.05);
+    --btn-bg-active: rgb(15 23 42 / 0.08);
+    --btn-border: transparent;
+    --btn-color: #475569;
+    --btn-hi: inset 0 0 0 transparent;
+    --btn-shade: inset 0 0 0 transparent;
+    --btn-drop-1: 0 0 0 transparent;
+    --btn-drop-2: 0 0 0 transparent;
+    --btn-drop-2-hover: 0 0 0 transparent;
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.12);
+    --btn-drop-1-active: 0 0 0 transparent;
+    --btn-drop-2-active: 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.7);
+  }
+
+  .dark .btn-secondary {
+    --btn-bg: linear-gradient(180deg, #2c2c2e 0%, #1f1f21 100%);
+    --btn-bg-hover: linear-gradient(180deg, #343436 0%, #242426 100%);
+    --btn-bg-active: linear-gradient(180deg, #1b1b1d 0%, #2a2a2c 100%);
+    --btn-border: rgb(255 255 255 / 0.12);
+    --btn-color: #f5f5f7;
+    --btn-hi: inset 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.1);
+    --btn-shade: inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.4);
+    --btn-drop-1: 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.35);
+    --btn-drop-2: 0 calc(4 * var(--u)) calc(10 * var(--u)) calc(-3 * var(--u)) rgb(0 0 0 / 0.45);
+    --btn-drop-2-hover: 0 calc(8 * var(--u)) calc(16 * var(--u)) calc(-5 * var(--u)) rgb(0 0 0 / 0.55);
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.55);
+    --btn-drop-2-active: 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.06);
+  }
+
+  .dark .btn-tertiary {
+    --btn-bg: linear-gradient(180deg, #262628 0%, #1b1b1d 100%);
+    --btn-bg-hover: linear-gradient(180deg, #2e2e30 0%, #202022 100%);
+    --btn-bg-active: linear-gradient(180deg, #161618 0%, #232325 100%);
+    --btn-border: rgb(255 255 255 / 0.08);
+    --btn-color: #d4d4d8;
+    --btn-hi: inset 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.08);
+    --btn-shade: inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.4);
+    --btn-drop-1: 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.3);
+    --btn-drop-2: 0 calc(4 * var(--u)) calc(10 * var(--u)) calc(-3 * var(--u)) rgb(0 0 0 / 0.4);
+    --btn-drop-2-hover: 0 calc(8 * var(--u)) calc(16 * var(--u)) calc(-5 * var(--u)) rgb(0 0 0 / 0.5);
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.5);
+    --btn-drop-2-active: 0 calc(1 * var(--u)) 0 rgb(255 255 255 / 0.05);
+  }
+
+  .dark .btn-ghost {
+    --btn-bg-hover: rgb(255 255 255 / 0.08);
+    --btn-bg-active: rgb(255 255 255 / 0.12);
+    --btn-color: #cbd5e1;
+    --btn-hi-active: inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.45);
+    --btn-drop-2-active: 0 0 0 transparent;
+  }
+
+  .btn-text {
+    --btn-bg: transparent;
+    --btn-bg-hover: transparent;
+    --btn-bg-active: transparent;
+    --btn-border: transparent;
+    --btn-color: #64748b;
+    --btn-hi: inset 0 0 0 transparent;
+    --btn-shade: inset 0 0 0 transparent;
+    --btn-drop-1: 0 0 0 transparent;
+    --btn-drop-2: 0 0 0 transparent;
+    --btn-drop-2-hover: 0 0 0 transparent;
+    --btn-hi-active: inset 0 0 0 transparent;
+    --btn-drop-1-active: 0 0 0 transparent;
+    --btn-drop-2-active: 0 0 0 transparent;
+    padding: 0 calc(4 * var(--u));
+    height: auto;
+    min-height: calc(32 * var(--u));
+    border-radius: calc(4 * var(--u));
+  }
+
+  .btn-text .btn-label {
+    text-decoration: underline;
+    text-decoration-thickness: calc(1 * var(--u));
+    text-underline-offset: calc(4 * var(--u));
+  }
+
+  .btn-text:hover:not(:disabled) {
+    color: #0f172a;
+  }
+  .dark .btn-text {
+    --btn-color: #94a3b8;
+  }
+  .dark .btn-text:hover:not(:disabled) {
+    color: #f8fafc;
+  }
+  .btn-text .btn-arrow {
+    transition: transform 120ms ease;
+  }
+  .btn-text:hover:not(:disabled) .btn-arrow {
+    transform: translateX(calc(3 * var(--u)));
+  }
+
+  .btn-icon {
+    padding: 0;
+    width: calc(40 * var(--u));
+  }
+
+  /* Apple 开关 */
+  .apple-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 50px;
+    height: 30px;
+    padding: 3px;
+    border-radius: 9999px;
+    background: rgb(120 120 128 / 0.24);
+    border: 1px solid rgb(15 23 42 / 0.08);
+    cursor: pointer;
+    transition: background 180ms ease, border-color 180ms ease;
+  }
+
+  .apple-switch[aria-checked='true'] {
+    background: #334155;
+    border-color: rgb(255 255 255 / 0.14);
+  }
+
+  .dark .apple-switch[aria-checked='true'] {
+    background: #636366;
+  }
+
+  .apple-switch-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    background: #ffffff;
+    box-shadow: 0 2px 4px rgb(0 0 0 / 0.18), 0 0 1px rgb(0 0 0 / 0.1);
+    transform: translateX(0);
+    transition: transform 220ms var(--ease-continuous);
+  }
+
+  .apple-switch[aria-checked='true'] .apple-switch-thumb {
+    transform: translateX(20px);
+  }
+
+  .apple-switch:focus-visible {
+    outline: 2px solid rgb(15 23 42 / 0.45);
+    outline-offset: 2px;
+  }
+
+  /* 分段控件 + 滑动指示器 */
+  .seg-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  /*
+   * 选中项加粗，标签会宽 4–5px，把旁边那一项挤走。
+   * 让每个按钮变成单格网格，再叠一份不可见的粗体影子（.seg-shadow）：
+   * 两者落在同一格里，格子取较宽的那个，于是选中与否宽度都不变。
+   *
+   * 但「每种选法的总宽都一样」的分段（例如 2026 / 2025，都是四位数）本来就
+   * 不会变宽，给它预留粗体反而会让控件永久宽出几像素 —— 那种情况不加 .seg-fix，
+   * 影子按原来的方式不参与尺寸，控件保持改动前的精确宽度。
+   * 由 Segmented 量过之后决定（见 Button.tsx 的 fit）。
+   */
+  .seg-control.seg-fix .seg-btn {
+    display: grid;
+    place-items: center;
+  }
+
+  .seg-control.seg-fix .seg-btn > .seg-label,
+  .seg-control.seg-fix .seg-btn > .seg-shadow {
+    grid-area: 1 / 1;
+    white-space: nowrap;
+  }
+
+  .seg-control.seg-fix .seg-btn > .seg-shadow {
+    height: 0;
+    visibility: hidden;
+    font-weight: 600;
+    pointer-events: none;
+  }
+
+  /* 不预留时，影子绝对定位、按文字自然宽度排版，只用来量粗细两种宽度，不占布局 */
+  .seg-control:not(.seg-fix) .seg-btn > .seg-shadow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    white-space: nowrap;
+    font-weight: 600;
+    pointer-events: none;
+  }
+
+  /*
+   * 320 这类窄屏：粗体宽度 + 12px 内边距会超出控件几像素，文字会探出胶囊。
+   * 这种情况下把内边距收到 10px（只够让粗体完整落在自己的房间里），
+   * 放得下的宽屏分段保持原来的 12px。
+   */
+  .seg-control.seg-tight .seg-btn {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+
+  .seg-indicator {
+    position: absolute;
+    top: 4px;
+    left: 0;
+    height: calc(100% - 8px);
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.1), 0 1px 1px rgb(15 23 42 / 0.04);
+    pointer-events: none;
+    z-index: 0;
+    transform-origin: center center;
+    transition: transform 270ms var(--ease-continuous), width 270ms var(--ease-continuous);
+  }
+
+  .dark .seg-indicator {
+    background: #2c2c2e;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  }
+
+  .seg-btn {
+    position: relative;
+    z-index: 1;
+    transition: color 160ms ease;
+    cursor: pointer;
+  }
+
+  /*
+   * 分享卡固定 3:4，比例不再切换；这里只留底色/描边/字色的过渡，
+   * 让表单卡片与分享卡在同一种手感里出现。
+   */
+  .share-poster {
+    transition:
+      aspect-ratio var(--dur-content) var(--ease-continuous),
+      background-color 200ms ease,
+      border-color 200ms ease,
+      color 200ms ease;
+  }
+
+  /* 减少动态效果：比例一次到位，只留颜色过渡的 150ms（全局规则已经压到 150ms） */
+  @media (prefers-reduced-motion: reduce) {
+    .share-poster {
+      transition-property: background-color, border-color, color;
+    }
+  }
+
+  /*
+   * 海报的字色与描边跟着卡片自己的配色走，而不是跟页面主题走。
+   * 深色主题下把「极简白」卡导出成图时，原来的 .dark 文字规则会把它写成浅白色块。
+   * 这两个类也由导出器补到克隆文档的根上（见 lib/posterImage.ts）。
+   */
+  .share-poster.light-text {
+    --sticker-edge: #ffffff;
+  }
+
+  .share-poster.dark-text {
+    --sticker-edge: #0b0b0d;
+  }
+
+  /*
+   * 卡片内部的材质全部读这里这组变量。变量由卡片自己内联写死
+   * （见 components/Share.tsx），导出深色卡时不会跟着页面主题走。
+   */
+  .share-tile {
+    background-color: var(--share-tile);
+  }
+
+  .share-track {
+    background-color: var(--share-track);
+  }
+
+  .share-rule {
+    border-color: var(--share-rule);
+  }
+
+  .share-chip {
+    background-color: var(--share-chip-bg);
+    color: var(--share-chip-fg);
+  }
+
+  .share-bar {
+    background-color: var(--share-bar);
+  }
+
+  /*
+   * 卡头呼号：Times New Roman 斜体。呼号是拉丁字母，
+   * 系统字体里 Times New Roman 在各平台都有（Windows / macOS / iOS）；
+   * 访客系统没有时依次退到随包分发的 Tinos / Times / Georgia，仍是同一气质。
+   * 行高收到 1，避免斜体的上下延伸把卡头撑高。
+   * 字色读卡片自己的配色变量，不会跟着页面主题走。
+   */
+  .share-call {
+    font-family: 'Times New Roman', 'QSL Serif', Times, Georgia, serif;
+    font-weight: 400;
+    font-style: italic;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    color: var(--share-chip-fg);
+  }
+
+  /* ============================================================
+     手机上的底部 sheet（顶栏菜单、构建溯源共用）
+     只做位移与遮罩透明度，不碰布局；减少动态效果时直接到位。
+     ============================================================ */
+  .sheet-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgb(0 0 0 / 0.32);
+    opacity: 0;
+    /* 时长由组件写入 inline（键鼠/reduced-motion 各自取值），这里只定曲线 */
+    transition-property: opacity;
+    transition-timing-function: var(--ease-continuous);
+  }
+
+  .sheet-scrim[data-shown='true'] {
+    opacity: 1;
+  }
+
+  .dark .sheet-scrim {
+    background: rgb(0 0 0 / 0.55);
+  }
+
+  .sheet-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 51;
+    display: flex;
+    flex-direction: column;
+    /* 内容比屏幕高时在面板内滚动，面板本身不从顶部顶出屏幕 */
+    max-height: min(88vh, 88dvh);
+    border-radius: 24px 24px 0 0;
+    background: #ffffff;
+    box-shadow: 0 -12px 40px -18px rgb(15 23 42 / 0.45);
+    padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+    transform: translateY(100%);
+    transition-property: transform;
+    transition-timing-function: var(--ease-continuous);
+    will-change: transform;
+  }
+
+  .dark .sheet-panel {
+    background: #1c1c1e;
+    box-shadow: 0 -12px 40px -18px rgb(0 0 0 / 0.9);
+  }
+
+  .sheet-panel[data-shown='true'] {
+    transform: translateY(0);
+  }
+
+  /* 手指拖动期间不做过渡，面板跟着手指走；松手后恢复 */
+  .sheet-panel[data-drag='true'],
+  .sheet-scrim[data-drag='true'] {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* 全局那条规则会把时长压到 150ms，这里要的是「一次到位」，所以用 !important */
+    .sheet-scrim,
+    .sheet-panel {
+      transition: none !important;
+    }
+  }
+
+  /* 白边贴纸徽章 */
+  .emoji-sticker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    user-select: none;
+    filter: drop-shadow(1.5px 0 0 var(--sticker-edge)) drop-shadow(-1.5px 0 0 var(--sticker-edge))
+      drop-shadow(0 1.5px 0 var(--sticker-edge)) drop-shadow(0 -1.5px 0 var(--sticker-edge))
+      drop-shadow(1px 1px 0 var(--sticker-edge)) drop-shadow(-1px -1px 0 var(--sticker-edge))
+      drop-shadow(1px -1px 0 var(--sticker-edge)) drop-shadow(-1px 1px 0 var(--sticker-edge))
+      drop-shadow(0 2px 4px rgb(15 23 42 / 0.2));
+  }
+
+  /* 卡片基线 */
+  .pill {
+    border-radius: 9999px;
+  }
+
+  .card {
+    @apply bg-white dark:bg-apple-darkCard border border-black/[0.05] dark:border-white/[0.08];
+    border-radius: var(--r-card);
+    box-shadow: 0 8px 30px rgb(0 0 0 / 0.04);
+  }
+
+  .inset-panel {
+    border-radius: var(--r-panel);
+    @apply bg-apple-bg dark:bg-white/[0.04];
+  }
+
+  /* ============================================================
+     液态玻璃（Liquid Glass）
+     参照 liquidglass.onemorethink.dev 的光学特征手写：
+     背面模糊 + 过饱和、镜面高光、边缘折射亮线、内阴影收边。
+     不支持 backdrop-filter 时自动退化为半透明底，不会出现空白块。
+     ============================================================ */
+  .glass {
+    position: relative;
+    isolation: isolate;
+    background: linear-gradient(168deg, rgb(255 255 255 / 0.62) 0%, rgb(255 255 255 / 0.38) 100%);
+    -webkit-backdrop-filter: blur(22px) saturate(1.9) brightness(1.05);
+    backdrop-filter: blur(22px) saturate(1.9) brightness(1.05);
+    border: 1px solid rgb(255 255 255 / 0.62);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.85),
+      inset 0 -1px 0 0 rgb(15 23 42 / 0.05),
+      0 10px 30px -12px rgb(15 23 42 / 0.28);
+  }
+
+  /* 边缘折射：一圈从左上到右下的镜面亮线 */
+  .glass::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      150deg,
+      rgb(255 255 255 / 0.95) 0%,
+      rgb(255 255 255 / 0.12) 26%,
+      rgb(255 255 255 / 0) 52%,
+      rgb(255 255 255 / 0.35) 88%,
+      rgb(255 255 255 / 0.8) 100%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* 顶部的光泽面，模拟玻璃厚度里的漫反射 */
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(120% 70% at 30% -18%, rgb(255 255 255 / 0.55), transparent 62%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .dark .glass {
+    background: linear-gradient(168deg, rgb(255 255 255 / 0.11) 0%, rgb(255 255 255 / 0.035) 100%);
+    border-color: rgb(255 255 255 / 0.14);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.16),
+      inset 0 -1px 0 0 rgb(0 0 0 / 0.3),
+      0 12px 32px -14px rgb(0 0 0 / 0.85);
+  }
+
+  .dark .glass::before {
+    background: linear-gradient(
+      150deg,
+      rgb(255 255 255 / 0.55) 0%,
+      rgb(255 255 255 / 0.06) 30%,
+      rgb(255 255 255 / 0) 55%,
+      rgb(255 255 255 / 0.18) 90%,
+      rgb(255 255 255 / 0.42) 100%
+    );
+  }
+
+  .dark .glass::after {
+    background: radial-gradient(120% 70% at 28% -16%, rgb(255 255 255 / 0.16), transparent 62%);
+  }
+
+  /* 可点的玻璃：指针悬停时整体轻微鼓起，和液态玻璃的「swell」一致 */
+  .glass-interactive {
+    transition: transform 240ms var(--ease-continuous), box-shadow 240ms var(--ease-continuous),
+      background 240ms var(--ease-continuous);
+  }
+
+  .glass-interactive:hover:not(:disabled) {
+    transform: translateY(-1px) scale(1.015);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.9),
+      inset 0 -1px 0 0 rgb(15 23 42 / 0.05),
+      0 16px 38px -14px rgb(15 23 42 / 0.34);
+  }
+
+  .glass-interactive:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+  }
+
+  .dark .glass-interactive:hover:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.22),
+      inset 0 -1px 0 0 rgb(0 0 0 / 0.3),
+      0 18px 40px -16px rgb(0 0 0 / 0.9);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .glass-interactive:hover:not(:disabled),
+    .glass-interactive:active:not(:disabled) {
+      transform: none;
+    }
+  }
+
+  /* 玻璃上的开关：轨道是凸起的玻璃槽，滑块是实心高光球 */
+  .glass-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 46px;
+    height: 28px;
+    padding: 3px;
+    border-radius: 9999px;
+    border: 1px solid rgb(255 255 255 / 0.55);
+    background: linear-gradient(180deg, rgb(120 120 128 / 0.28), rgb(120 120 128 / 0.16));
+    box-shadow:
+      inset 0 1px 2px rgb(15 23 42 / 0.22),
+      inset 0 -1px 0 rgb(255 255 255 / 0.5);
+    cursor: pointer;
+    transition: background 240ms var(--ease-continuous), box-shadow 240ms var(--ease-continuous);
+  }
+
+  .glass-switch[aria-checked='true'] {
+    background: linear-gradient(180deg, #2f3b52, #1d2637);
+    border-color: rgb(255 255 255 / 0.22);
+    box-shadow:
+      inset 0 1px 2px rgb(0 0 0 / 0.45),
+      inset 0 -1px 0 rgb(255 255 255 / 0.12);
+  }
+
+  .dark .glass-switch[aria-checked='true'] {
+    background: linear-gradient(180deg, #5e6270, #3a3d47);
+  }
+
+  .glass-switch-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 34% 28%, #ffffff, #e9ecf2 68%, #cfd4de);
+    box-shadow:
+      0 1px 3px rgb(15 23 42 / 0.35),
+      0 0 1px rgb(15 23 42 / 0.2),
+      inset 0 1px 1px rgb(255 255 255 / 0.9);
+    transition: transform 260ms var(--ease-continuous), width 180ms var(--ease-continuous);
+  }
+
+  .dark .glass-switch-thumb {
+    background: radial-gradient(circle at 34% 28%, #ffffff, #e6e9ef 66%, #c6ccd8);
+  }
+
+  .glass-switch[aria-checked='true'] .glass-switch-thumb {
+    transform: translateX(18px);
+  }
+
+  /* 按下时滑块横向拉长，像液态玻璃在槽里被挤压 */
+  .glass-switch:active .glass-switch-thumb {
+    width: 26px;
+  }
+
+  .glass-switch[aria-checked='true']:active .glass-switch-thumb {
+    transform: translateX(14px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .glass-switch-thumb,
+    .glass-switch {
+      transition: none;
+    }
+  }
+}
+
+/* 热力图单元 */
+.heatmap-cell {
+  width: 100%;
+  height: 100%;
+  min-width: 9px;
+  min-height: 9px;
+  border-radius: 3px;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+.heatmap-cell:hover {
+  transform: scale(1.28);
+}
+
+/* 分层堆叠卡片 */
+.stack-card {
+  position: sticky;
+  transform-origin: top center;
+  will-change: transform;
+  overflow: hidden;
+}
+.stack-shade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* View Transitions */
+::view-transition-group(*) {
+  animation-duration: var(--dur-screen);
+  animation-timing-function: var(--ease-continuous);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-screen);
+  animation-timing-function: var(--ease-continuous);
+}
+
+/* 滚动显现 */
+.reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 520ms var(--ease-continuous), transform 520ms var(--ease-continuous);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* 首屏入场：只跑一次，错峰 60ms，位移 8px。用 transform/opacity，不动布局。 */
+.rise {
+  animation: rise-in 520ms var(--ease-continuous) both;
+}
+.rise-2 {
+  animation-delay: 60ms;
+}
+.rise-3 {
+  animation-delay: 120ms;
+}
+.rise-4 {
+  animation-delay: 180ms;
+}
+.rise-5 {
+  animation-delay: 240ms;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 环形滑块 */
+.ring-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgb(120 120 128 / 0.24);
+  outline: none;
+  cursor: pointer;
+}
+.ring-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 1px solid rgb(15 23 42 / 0.18);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+  cursor: pointer;
+}
+.dark .ring-slider::-webkit-slider-thumb {
+  background: #f5f5f7;
+}
+
+/* 数字等宽 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   加载：统一的圆环 + 按钮忙碌态
+   ============================================================ */
+.spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1.5px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 忙碌按钮：标签语法不变，只有图标在动，所以宽度天然不会变 */
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* 减少动态效果：不转，改成极轻的呼吸；状态本身完全保留 */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none !important;
+    border-top-color: color-mix(in srgb, currentColor 55%, transparent);
+    opacity: 0.75;
+  }
+}
+
+/* 图表占位：形状与真实图表同尺寸，数据到了原地替换 */
+.skeleton-block {
+  background-color: rgb(240 240 242);
+  position: relative;
+  overflow: hidden;
+}
+
+.dark .skeleton-block {
+  background-color: rgb(255 255 255 / 0.08);
+}
+
+/* 一条更亮的光带扫过，1.2s 一次；减少动态效果时只留底色 */
+.skeleton-block::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.75) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: skeleton-band 1200ms ease-in-out infinite;
+}
+
+.dark .skeleton-block::after {
+  background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.1) 50%, transparent 100%);
+}
+
+@keyframes skeleton-band {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 150ms !important;
+    transition-duration: 150ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 150ms !important;
+  }
+  .btn:active:not(:disabled),
+  .btn-text:hover:not(:disabled) .btn-arrow {
+    transform: none !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+  /* 首屏入场直接到位：不动，也不留动画尾巴 */
+  .rise {
+    animation: none !important;
+  }
+  /* 旋转的加载圆环不是「快一点更好」：上面已单独关掉，这里再兜底一次 */
+  .animate-spin,
+  .spinner {
+    animation: none !important;
+  }
+}
+
+/* ============================================================
+   滚动驱动的卡片（堆叠 / 牌堆 / 画廊 / 封面流 / 图片展开）
+   只动 transform、opacity、clip-path、filter，文字始终在页面里。
+   每块的进度由 hooks/useScrollScene.ts 写成 --p（与尾部 --q）。
+   ============================================================ */
+.scene {
+  --svh-size: var(--svh, 100svh);
+  --tail-size: var(--tail, 160px);
+  --motion: 1;
+  position: relative;
+  /* 锚点落在这一块的起点 */
+  scroll-margin-top: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene {
+    --motion: 0;
+  }
+}
+
+/* 视口不够高（横屏手机、矮窗口）时，所有钉住的块退回普通版式。
+   这里只保证缺省表现正确；具体模式由组件自己按断点切成 row / plain。 */
+@media (max-height: 559px) {
+  .scene[data-mode='pinned'] .scene-pin {
+    position: static;
+    height: auto;
+  }
+  .scene[data-mode='pinned'] .deck-card,
+  .scene[data-mode='pinned'] .cover,
+  .scene[data-mode='pinned'] .stack-item {
+    display: none;
+  }
+}
+
+.scene-pin {
+  position: sticky;
+  top: var(--pin-top, 72px);
+  height: calc(var(--svh-size) - var(--pin-top, 72px));
+  overflow: hidden;
+}
+
+/* 细进度条：钉住时读者在哪一格。只画一条，不写字。 */
+.scene-rail {
+  height: 2px;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.06);
+}
+.dark .scene-rail {
+  background: rgb(255 255 255 / 0.12);
+}
+.scene-rail > span {
+  display: block;
+  height: 100%;
+  background: rgb(0 0 0 / 0.3);
+  transform-origin: left center;
+  transform: scaleX(calc(var(--p, 0) * 1));
+}
+.dark .scene-rail > span {
+  background: rgb(255 255 255 / 0.45);
+}
+
+/* 横向滚动的行（画廊的画册、封面流在手机上的样子）：原生滚动 + snap */
+.scene-row {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scene-row::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * 纵向堆叠的卡：每张钉住，比上一张低 --strip；
+ * scale = 1 - k * 0.05（最多退到 0.85），遮罩 0.12 * k。
+ * k 直接由 --p 按「越小越被压」写成 CSS 公式：
+ *   k = clamp(0, p * (n - 1) - i + 1, n - i - 1)
+ * 每张卡上线时自己的 --i 与 --n，--depth 是上限（最多 3 张叠着压）。
+ */
+.stack-item {
+  position: sticky;
+  top: calc(var(--pin-top, 72px) + var(--i) * var(--strip));
+  height: var(--card-h);
+  transform-origin: top center;
+  transform: scale(calc(1 - var(--k) * 0.05 * var(--motion)));
+  will-change: transform;
+}
+.stack-item::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #000;
+  opacity: calc(min(1, var(--k)) * 0.12 * var(--motion));
+  pointer-events: none;
+}
+
+/* ============================================================
+   滚动卡片的逐帧公式
+   每帧的进度由 hooks/useScrollScene.ts 读一次 scrollY，把结果写成下面的自定义属性；
+   样式里只做乘加，所以停在半路就是半路的形状，往回滚原路返回。
+   没写这些属性时（普通版式）取注册的初值：牌一张不少地叠着，封面停在第一张。
+   ============================================================ */
+@property --p {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --k {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --t {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --r {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --d {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --e {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --q {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --after {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* 牌堆：甩出去的第 i 张 t = clamp(p·(n−1) − i, 0, 1)
+   x = side·t²·1000px，y = t(160t − 40)px，绕底边 side·16°；t 到 1 以后不画。
+   桌上的牌按 k 低 18px、小 0.05、暗 0.04，最多三张叠着。 */
+.deck-card {
+  --side: calc(1 - 2 * mod(var(--i), 2));
+  --rest-s: calc(1 - min(3, var(--k)) * 0.05);
+  --rest-y: calc(min(3, var(--k)) * 18px);
+  border-radius: 28px;
+  transform-origin: bottom center;
+  transform:
+    translate3d(calc(var(--side) * var(--t) * var(--t) * var(--throw, 1000px)), calc(var(--t) * (160px * var(--t) - 40px) + var(--rest-y)), 0)
+    rotate(calc(var(--side) * var(--t) * 16deg))
+    scale(var(--rest-s));
+  opacity: calc(1 - var(--t));
+  transition: none;
+  will-change: transform, opacity;
+}
+.deck-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #000;
+  opacity: calc(min(3, var(--k)) * 0.04);
+  pointer-events: none;
+}
+/* 甩出去之后不再占焦点，也不再被读到 */
+.deck-card[data-gone='1'] {
+  visibility: hidden;
+}
+.deck-card[data-gone='0'] {
+  visibility: visible;
+}
+
+/* 封面流：--d = i − a，a 在相邻两格之间 smoothstep，所以每一格在中间停一小会儿 */
+.cover {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--cover);
+  height: var(--cover);
+  margin-left: calc(var(--cover) / -2);
+  transform-origin: center center;
+  transform-style: preserve-3d;
+  transform:
+    translate3d(calc(var(--d) * var(--side)), 0, 0)
+    rotateY(calc(clamp(-1, var(--d), 1) * -30deg))
+    scale(max(0.6, calc(1 - abs(var(--d)) * 0.2)));
+  will-change: transform;
+}
+.cover[data-hidden='1'] {
+  visibility: hidden;
+}
+.cover-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #0b0e13;
+  opacity: calc(min(abs(var(--d)), 3) * 0.1);
+  pointer-events: none;
+}
+.cover-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgb(0 0 0 / 0.06);
+  background: #fff;
+  color: inherit;
+  text-align: left;
+}
+.dark .cover-face {
+  border-color: rgb(255 255 255 / 0.08);
+  background: #1c1c1e;
+}
+/* 圆点：1 − |i − c| 点亮 */
+.flow-dot {
+  opacity: calc(0.28 + 0.72 * var(--r));
+  transform: scale(calc(1 + var(--r) * 0.35));
+}
+
+/* ------------------------------------------------------------
+   图片展开
+   --e 0→1：画框从 584×292 开到全屏，圆角跟着收到 0；画从 1.2 收到 1
+   --fold 0→1：画框里那张按 2:1 折下来（5:3 的图上下裁掉一条，显示的是它中间的一段）
+   --after：全屏之后又走过的像素（标题升 0.25、小字升 0.5）
+   --q：下一块从下面盖上来
+   ------------------------------------------------------------ */
+.expand-stage {
+  position: sticky;
+  background: #10141a;
+}
+.expand-media {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 1;
+}
+.expand-photo,
+.expand-hills {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: center center;
+}
+/* 画框：左右与上下各收一半留白，开出去以后是整屏 */
+.expand-photo {
+  clip-path: inset(
+    calc((100% - var(--frame-h)) / 2 * (1 - var(--e, 0)))
+    calc((100% - min(var(--frame-w), 100%)) / 2 * (1 - var(--e, 0)))
+    round calc(8px * (1 - var(--e, 0)))
+  );
+  transform: scale(calc(1.2 - 0.2 * var(--e, 0)));
+  filter: brightness(calc(1 - 0.35 * max(var(--q, 0), var(--end, 0))));
+}
+.expand-hills {
+  transform: scale(calc(1.2 - 0.16 * var(--e, 0)));
+  opacity: var(--e, 0);
+}
+/* 画框里那层浅暗：跟着画框一起长出、一起消失 */
+.expand-scrim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(var(--frame-w), 100%);
+  height: var(--frame-h);
+  transform: translate(-50%, -50%);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgb(8 10 14 / 0.35), rgb(8 10 14 / 0.05) 40%, rgb(8 10 14 / 0.65));
+  opacity: calc(1 - var(--e, 0));
+  z-index: 1;
+  pointer-events: none;
+}
+.expand-title {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  width: min(720px, calc(100% - 48px));
+  margin-left: calc(min(720px, calc(100% - 48px)) / -2);
+  color: #fdf3e6;
+  font-size: clamp(28px, 4.2vw, 52px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.06;
+  text-align: center;
+  text-wrap: balance;
+  z-index: 2;
+  /* 两倍速度淡出、上移 60px；全屏之后以 0.25 继续升 */
+  opacity: clamp(0, calc(1 - var(--e, 0) * 2), 1);
+  transform:
+    translate3d(0, calc(var(--e, 0) * -60px - var(--after, 0px) * 0.25), 0)
+    scale(calc(1.25 - 0.25 * var(--e, 0)));
+  will-change: transform, opacity;
+  text-shadow: 0 1px 24px rgb(8 10 14 / 0.45);
+}
+.expand-kicker {
+  display: block;
+  margin-bottom: 10px;
+  font-size: clamp(12px, 1.4vw, 14px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+.expand-front {
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  width: min(560px, calc(100% - 48px));
+  margin-left: calc(min(560px, calc(100% - 48px)) / -2);
+  color: #fdf3e6;
+  font-size: clamp(13px, 1.6vw, 16px);
+  line-height: 1.45;
+  text-align: center;
+  z-index: 3;
+  opacity: clamp(0, calc(var(--e, 0) * 1.6 - 0.6), 1);
+  transform:
+    translate3d(0, calc(var(--after, 0px) * -0.5 + (1 - var(--e, 0)) * 24px), 0)
+    scale(calc(1.4 - 0.4 * var(--e, 0)));
+  will-change: transform, opacity;
+  text-shadow: 0 1px 20px rgb(8 10 14 / 0.6);
+}
+/* 下一块盖上来：它自己的圆角在最后 160px 里拉平（--q 由这块自己写 0→1） */
+.expand-scene + * {
+  position: relative;
+  z-index: 10;
+  border-top-left-radius: calc(28px * (1 - var(--q, 1)));
+  border-top-right-radius: calc(28px * (1 - var(--q, 1)));
+  overflow: clip;
+}

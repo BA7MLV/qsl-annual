@@ -1,0 +1,92 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  # 构建溯源证明需要它
+  attestations: write
+  artifact-metadata: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & attest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Typecheck Worker
+        run: npm run worker:typecheck
+
+      - name: Build (GitHub Pages base path)
+        env:
+          # 项目页需要 /<repo>/ 前缀；自定义域名时在仓库变量里设 BASE_PATH=/
+          VITE_BASE: ${{ vars.BASE_PATH || format('/{0}/', github.event.repository.name) }}
+          VITE_LOTW_PROXY: ${{ vars.LOTW_PROXY }}
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      # 关键：给构建产物生成可验证的来源证明（SLSA build provenance）
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  deploy-worker:
+    name: Deploy LoTW proxy
+    needs: build
+    runs-on: ubuntu-latest
+    # 没配置 Cloudflare 密钥时跳过，不影响 Pages 发布
+    if: ${{ vars.ENABLE_WORKER == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy stateless Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: deploy --config wrangler.toml

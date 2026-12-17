@@ -1,0 +1,248 @@
+.night-sky {
+  --ink: #1d1d1f;
+  --muted: #606067;
+  --accent: #0065ce;
+  --surface: #fff;
+  --tint: #f5f7fc;
+  position: relative;
+  isolation: isolate;
+  color: var(--ink);
+  background: var(--surface);
+}
+.dark .night-sky {
+  --ink: #f5f5f7;
+  --muted: #b5b5bc;
+  --accent: #75c3ff;
+  --surface: #000;
+  --tint: #0c111d;
+}
+.station-mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+.station-mark svg { color: var(--ink); }
+.radio-intro {
+  --exit: 0;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 370px;
+  overflow: hidden;
+  text-align: center;
+}
+.radio-intro .station-mark {
+  position: absolute;
+  top: 24px;
+  left: clamp(20px, 3.6vw, 68px);
+  opacity: calc(1 - var(--exit));
+}
+.radio-intro canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.radio-start {
+  position: absolute;
+  bottom: max(4%, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: .13em;
+  white-space: nowrap;
+  opacity: calc(1 - var(--exit) * 2);
+}
+.radio-start:hover { color: var(--ink); }
+.radio-start svg { color: var(--ink); animation: radio-down 2s ease-in-out infinite; }
+@keyframes radio-down { 50% { transform: translateY(6px); } }
+@media (max-width: 640px) {
+  .radio-intro .station-mark { top: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radio-start svg { animation: none; }
+}
+.source-stage {
+  display: grid;
+  align-items: center;
+  min-height: 100svh;
+  padding-block: max(68px, 7vh) 36px;
+  background: linear-gradient(white, transparent 26%);
+}
+.dark .source-stage { background: linear-gradient(black, transparent 26%); }
+.source-stage > div > p { color: #606067; }
+.dark .source-stage > div > p { color: #a1acc0; }
+
+/* 一条连续的滚动轨道，章节按钮与地球共用同一进度。 */
+.flight { height: 660svh; }
+.flight-stage {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 76% 50%, var(--tint), transparent 50%), var(--surface);
+}
+.flight-stage header, .flight-stage nav, #skip-story, .flight-next, .flight-finish {
+  display: flex;
+  align-items: center;
+}
+.flight-stage header { justify-content: space-between; padding: 16px 84px 16px 3.6vw; }
+#skip-story, .flight-next {
+  gap: 8px;
+  min-height: 40px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.flight-body {
+  margin: auto;
+  width: min(85%, 1420px);
+  display: grid;
+  grid-template-columns: 44% 56%;
+  align-items: center;
+}
+.flight-visual {
+  position: relative;
+  grid-area: 1 / 2;
+  width: min(53vw, 76svh, 890px);
+  aspect-ratio: 1;
+  justify-self: center;
+}
+.flight-earth, .flight-fallback, .flight-dial { position: absolute; inset: 0; }
+.flight-earth canvas { display: block; width: 100%; height: 100%; }
+.flight-dial { width: 100%; color: var(--accent); }
+.flight-hours { opacity: var(--hours, 0); transform: scale(calc(.74 + .26 * var(--hours, 0))); }
+.flight-bands { opacity: var(--bands, 0); transform: rotate(calc((var(--bands, 0) - 1) * 65deg)); }
+.band-key { display: flex; gap: 18px; }
+.band-key span::before { content: ''; display: inline-block; margin-right: 6px; border-radius: 50%; width: 9px; height: 9px; background: #2687ff; }
+.band-key span:nth-child(2)::before { background: #805aff; }
+.band-key span:nth-child(3)::before { background: #11b8cd; }
+.sat-orbit {
+  position: absolute;
+  inset: 10%;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  border-radius: 50%;
+  transform: rotate(var(--orbit, 0deg));
+  opacity: var(--sat, 0);
+}
+.flight-satellite {
+  position: absolute;
+  width: 38%;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 8px 13px #12234930);
+}
+.flight-visual { pointer-events: none; }
+.flight-earth, .flight-fallback {
+  transform: translate(calc(-22% * var(--moon, 0)), calc(19% * var(--moon, 0)));
+}
+.lunar-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  color: var(--accent);
+  opacity: var(--moon, 0);
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--signal, 0));
+}
+.flight-moon {
+  position: absolute;
+  width: 38%;
+  left: 55%;
+  top: 8%;
+  border-radius: 50%;
+  opacity: var(--moon, 0);
+  transform: translate(calc(65% * (1 - var(--moon, 0))), calc(-38% * (1 - var(--moon, 0)))) rotate(calc(35deg * (1 - var(--moon, 0))));
+  box-shadow: 0 8px 50px #181d3522;
+}
+.flight-fallback {
+  display: grid;
+  place-items: center;
+  background: repeating-radial-gradient(circle, #376eff3b 0 1px, transparent 2px 7%), radial-gradient(circle, #254d91, transparent 64%);
+  font: italic 5vw 'QSL Serif', serif;
+}
+.flight-copy { min-width: 0; position: relative; overflow-wrap: anywhere; }
+.flight-copy h1 b { color: var(--ink); font-family: ui-monospace, monospace; margin-right: 10px; }
+.flight-stage header .station-mark { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; letter-spacing: .1em; color: var(--muted); }
+.flight-stage header .station-mark svg { color: var(--accent); flex: none; }
+.flight-stack { display: grid; }
+.flight-chapter { grid-area: 1/1; min-width: 0; }
+.flight:not(.plain) .flight-chapter[aria-hidden=true] { opacity: 0; pointer-events: none; user-select: none; }
+.flight-chapter h2 { font-size: clamp(20px, 2.3vw, 40px); font-weight: 600; }
+.flight-metric { margin-block: 10px 24px; line-height: 1.12; }
+.flight-value {
+  font-size: min(7.8vw, 14svh, 128px);
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: -.055em;
+  font-variant-numeric: tabular-nums;
+}
+.flight-chapter:last-child .flight-value { font-size: min(4.6vw, 76px); line-height: 1.28; }
+.flight-metric span { font-size: clamp(18px, 1.8vw, 32px); color: var(--ink); margin-left: 12px; white-space: nowrap; }
+.flight-chapter p { max-width: 24em; line-height: 1.8; font-size: clamp(15px, 1.2vw, 21px); color: var(--muted); }
+.flight-detail { display: inline-block; margin-top: 18px; font-size: 14px; color: var(--accent); }
+.flight-finish { margin-top: 26px; padding: 14px 24px; border-radius: 40px; gap: 20px; color: white; background: #0071e3; font-size: 15px; font-weight: 600; }
+.flight-finish:hover { background: #0077ed; }
+.flight-stage nav { flex-direction: column; gap: 0; padding-bottom: max(3vh, env(safe-area-inset-bottom)); }
+.flight-links { display: flex; align-items: center; }
+.flight-links button { display: grid; place-items: center; width: 26px; height: 32px; }
+.flight-links span { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); opacity: .2; }
+.flight-links button[aria-current] span, .flight-links button:hover span { opacity: 1; }
+.flight-next:hover, #skip-story:hover { color: var(--accent); }
+@media (min-width: 761px) and (max-height: 720px) {
+  .flight-visual { width: min(49vw, 68svh); }
+  .flight-stage nav { padding-bottom: 8px; }
+}
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .flight-stage header { gap: 10px; padding: 12px 60px 12px 16px; }
+  .flight-stage .station-mark { flex: 0 1 auto; font-size: 11px; gap: 6px; letter-spacing: 0; }
+  .flight-stage .station-mark svg { width: 16px; height: 16px; }
+  #skip-story { flex: none; font-size: 11px; gap: 2px; }
+  #skip-story svg { display: none; }
+  .flight-stage .station-suffix { display: none; }
+  .flight-body { width: 90%; display: flex; flex-direction: column; gap: 3svh; }
+  .flight-visual { width: min(86vw, 42svh); }
+  .flight-copy { width: 100%; text-align: center; }
+  .flight-value { font-size: min(15vw, 8svh); }
+  .flight-chapter:last-child .flight-value { font-size: min(10vw, 5.4svh); }
+  .flight-metric { margin-block: 4px 10px; }
+  .flight-chapter p { font-size: 14px; line-height: 1.55; margin-inline: auto; }
+  .flight-finish { margin: 14px auto 0; padding: 11px 22px; font-size: 14px; }
+  .flight-detail { font-size: 12px; padding-top: 10px; margin-top: 12px; }
+  .flight-stage nav { padding-bottom: max(1.5vh, env(safe-area-inset-bottom)); }
+  .flight-links button { height: 26px; }
+  .flight-next { min-height: 32px; font-size: 12px; }
+}
+@media (max-height: 720px) and (max-width: 760px) {
+  .flight-visual { width: 31svh; }
+  .flight-body { gap: 2svh; }
+}
+.flight.plain, .plain .flight-stage { height: auto; min-height: 100svh; }
+.plain .flight-stage { position: relative; }
+.plain .flight-body { padding-block: 22px 48px; align-items: start; }
+.plain .flight-stack { display: block; }
+.plain .flight-chapter + .flight-chapter { margin-top: 48px; }
+
+.plain-space { position: relative; width: 160px; height: 140px; margin: 0 auto 24px; }
+.plain-space .flight-satellite { width: 100%; top: 50%; }
+.plain-space .flight-moon { width: 80%; left: 10%; top: 0; opacity: 1; transform: none; }
+.globe-unavailable { position: absolute; bottom: 12%; width: 100%; text-align: center; color: var(--muted); font-size: 12px; }
+.flight-chapter[aria-hidden=true] { visibility: hidden; }
+@media (max-width: 350px) {
+  .flight-stage header { gap: 8px; padding-right: 56px; padding-left: 12px; }
+  .flight-stage .station-mark { font-size: 10px; }
+  .flight-stage .station-mark svg { display: none; }
+  #skip-story { font-size: 10px; }
+}
