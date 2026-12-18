@@ -280,7 +280,7 @@ Make sure `npm test`, `npm run typecheck`, and `npm run worker:typecheck` pass b
 - [ARRL Logbook of The World](https://lotw.arrl.org/) for the log API.
 - Download integrity checks follow [iu8lmc/DecoDXLog](https://github.com/iu8lmc/DecoDXLog), [wifi75/Aurora](https://github.com/wifi75/Aurora), and [sparrowhe/radio-log](https://github.com/sparrowhe/radio-log).
 - Charts, globe, and export use [Chart.js](https://www.chartjs.org/), [cobe](https://github.com/shuding/cobe), and [html-to-image](https://github.com/bubkoo/html-to-image).
-- The footer sponsor link points to [QSL.fan](https://qsl.fan/), an online QSL card design and printing service.
+- Online QSL card design and production services are provided by [QSL.fan](https://qsl.fan/).
 
 ## License
 

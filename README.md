@@ -280,7 +280,7 @@ git push origin feature/amazing-feature
 - [ARRL Logbook of The World](https://lotw.arrl.org/) 提供日志接口。
 - 下载完整性校验的判据参考了 [iu8lmc/DecoDXLog](https://github.com/iu8lmc/DecoDXLog)、[wifi75/Aurora](https://github.com/wifi75/Aurora) 与 [sparrowhe/radio-log](https://github.com/sparrowhe/radio-log)。
 - 图表、地球与导出分别使用 [Chart.js](https://www.chartjs.org/)、[cobe](https://github.com/shuding/cobe) 与 [html-to-image](https://github.com/bubkoo/html-to-image)。
-- 页脚赞助链接指向 [QSL.fan](https://qsl.fan/) QSL 卡在线制作服务。
+- 由 [QSL.fan](https://qsl.fan/) 提供 QSL 卡在线设计及制作服务。
 
 ## 许可
 
