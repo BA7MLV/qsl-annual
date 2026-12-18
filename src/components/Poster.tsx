@@ -12,10 +12,11 @@ import type { BadgeSet, BadgeRuleResult, YearStats } from '../lib/types';
 import { QrCode } from './QrCode';
 
 /** 设计稿宽度：预览靠等比缩放，导出靠 pixelRatio，卡内字号与内边距始终按这个宽度排 */
-export const POSTER_WIDTH = 800;
-
-/** 卡片高宽比（高 / 宽）：8:5 横版，横向铺开能一次放下整年的内容 */
-export const POSTER_ASPECT = 5 / 8;
+export const POSTER_SIZES = {
+  landscape: { w: 800, h: 500 },
+  portrait: { w: 500, h: 800 },
+} as const;
+export type PosterLayout = keyof typeof POSTER_SIZES;
 
 const label = 'text-[10px] font-medium leading-[12px] opacity-65';
 
@@ -139,7 +140,7 @@ function HourBars({ byHour, peak }: { byHour: number[]; peak: number }) {
 /**
  * 分享海报卡本体。
  *
- * 只有一张：白色 8:5 横版。预览和「分享」导出的就是同一棵 DOM，所见即所得。
+ * 横竖版共用数据和配色。预览和「分享」导出的就是同一棵 DOM，所见即所得。
  *
  * 颜色全部由内联变量给出：导出时 html-to-image 只克隆这一棵子树，
  * 祖先上的主题变量传不过来，深色页面下导出也会是一张干净的白卡。
@@ -150,8 +151,11 @@ export const Poster = forwardRef<
     stats: YearStats;
     badges: BadgeSet;
     year: number;
+    layout?: PosterLayout;
   }
->(function Poster({ stats, badges, year }, ref) {
+>(function Poster({ stats, badges, year, layout = 'landscape' }, ref) {
+  const portrait = layout === 'portrait';
+  const { w, h } = POSTER_SIZES[layout];
   const { lang } = useI18n();
   const tr: Translate = (key, vars) => t(lang, key, vars);
   const shareUrl = siteUrl();
@@ -223,12 +227,11 @@ export const Poster = forwardRef<
     <div
       ref={ref}
       className={[
-        'share-poster aspect-[8/5] overflow-hidden rounded-card border p-4',
+        'share-poster overflow-hidden rounded-card border p-4',
         'border-[var(--share-border)] bg-[var(--share-bg)] text-[var(--share-fg)]',
       ].join(' ')}
-      // 版式固定按 800 宽排；预览由外层 transform 缩放，卡片自身永远不跟着变窄，
-      // 否则格子会被挤得换行（列数与字号都是按 800 宽定的）。
-      style={{ width: POSTER_WIDTH, ...palette }}
+      data-layout={layout}
+      style={{ width: w, height: h, ...palette }}
     >
       <div className="flex h-full flex-col">
         {/* 卡头：年份 + 通联区间 + 一句话总览，右侧呼号和二维码 */}
@@ -242,7 +245,7 @@ export const Poster = forwardRef<
                 </span>
               )}
             </div>
-            <h2 className="mt-1 truncate text-[21px] font-bold leading-tight tracking-tight">
+            <h2 className="poster-headline mt-1 truncate text-[21px] font-bold leading-tight tracking-tight">
               {tr('poster.headline.pre')}
               {stats.continents.length > 0 && <>
                 <span className="tnum text-[#0A84FF]">{stats.continents.length}</span>
@@ -252,17 +255,21 @@ export const Poster = forwardRef<
               {tr('poster.headline.post')}
             </h2>
           </div>
+          {!portrait && (
           <span className="share-call max-w-[190px] truncate" style={{ fontSize: Math.max(12, Math.min(30, 300 / call.length)) }}>
             {call}
           </span>
+          )}
           <div className="shrink-0 bg-white">
             <QrCode size={52} />
           </div>
         </div>
 
-        <div className="mt-2 grid min-h-0 flex-1 grid-cols-12 grid-rows-[164px_minmax(0,1fr)] gap-2">
+        <div className={portrait
+          ? 'mt-2 grid min-h-0 flex-1 grid-cols-6 grid-rows-[100px_164px_202px_minmax(0,1fr)] gap-2'
+          : 'mt-2 grid min-h-0 flex-1 grid-cols-12 grid-rows-[164px_minmax(0,1fr)] gap-2'}>
           {/* 年度称号 + 覆盖的大洲 */}
-          <div className="col-span-3 flex flex-col rounded-tile bg-gradient-to-br from-[#0A84FF] to-[#2E5BFF] px-3.5 py-3 text-white">
+          <div className="poster-badge col-span-3 flex flex-col rounded-tile bg-gradient-to-br from-[#0A84FF] to-[#2E5BFF] px-3.5 py-3 text-white">
             <div className="flex items-center gap-2">
               <span className="emoji-sticker shrink-0 text-[26px]">{badges.main.icon}</span>
               <div className="min-w-0">
@@ -275,6 +282,8 @@ export const Poster = forwardRef<
             <div className={['mt-1.5 truncate leading-none text-white/80', tagSize].join(' ')}>
               {badgeShort(tr, lang, badges.main)}
             </div>
+            {portrait && <span className="share-call absolute right-4 top-3 max-w-[48%] truncate"
+              style={{ fontSize: Math.max(13, Math.min(29, 320 / call.length)) }}>{call}</span>}
             {continents.length ? (
               <div className="mt-auto flex flex-wrap gap-1">
                 {continents.map((c) => (
@@ -300,7 +309,7 @@ export const Poster = forwardRef<
             )}
           </div>
 
-          <div className="col-span-9 flex min-h-0 flex-col gap-2">
+          <div className="poster-metrics col-span-9 flex min-h-0 flex-col gap-2">
             {/* 五个核心数字 */}
             <div className="grid grid-cols-5 gap-2">
               <Kpi label={tr('poster.kpi.qso')} value={fmtNumber(stats.qsoTotal)} />
@@ -331,7 +340,7 @@ export const Poster = forwardRef<
                   ))}
                 </div>
               </div>
-              <div className="flex w-[218px] shrink-0 flex-col self-stretch justify-center">
+              <div className="poster-hours flex w-[218px] shrink-0 flex-col self-stretch justify-center">
                 <div className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[10px] leading-[12px]">
                   <span className={label}>{tr('poster.hours.title')}</span>
                   <span className="shrink-0 whitespace-nowrap opacity-70">

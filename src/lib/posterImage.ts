@@ -6,16 +6,12 @@
  *
  * 与预览共用同一套 html-to-image；同一张卡短时间内重复分享直接复用上一次的结果。
  */
-import { POSTER_ASPECT, POSTER_WIDTH } from '../components/Poster';
 import { qrMatrix } from './qrcode';
 
-/** 导出像素密度：800 宽 → 1600 宽，1600×1000 */
+/** 导出像素密度：按当前横竖版实际尺寸放大两倍 */
 const SCALE = 2;
 
-const EXPORT_WIDTH = POSTER_WIDTH;
-const EXPORT_HEIGHT = Math.round(POSTER_WIDTH * POSTER_ASPECT);
-
-const cache = new Map<string, Promise<string>>();
+const cache = new WeakMap<HTMLElement, { key: string; job: Promise<string> }>();
 
 /** 与卡片内联的配色保持一致 */
 const lightVars: Record<string, string> = {
@@ -93,16 +89,17 @@ async function render(node: HTMLElement): Promise<string> {
 
   // 离屏克隆：把当前生效的颜色摊成内联样式，再补一份配色变量。
   // 变量在内联样式里不继承，所以子节点里残留的 var() 要靠根上这份值兜住。
+  const { offsetWidth: width, offsetHeight: height } = node;
   const clone = flatten(node);
-  clone.style.width = `${EXPORT_WIDTH}px`;
-  clone.style.height = `${EXPORT_HEIGHT}px`;
+  clone.style.width = `${width}px`;
+  clone.style.height = `${height}px`;
   clone.style.maxWidth = 'none';
   for (const [name, value] of Object.entries(lightVars)) clone.style.setProperty(name, value);
 
   // 克隆必须真的排过版才能量尺寸，所以放进一个不可见的容器里
   const holder = document.createElement('div');
   holder.setAttribute('aria-hidden', 'true');
-  holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${EXPORT_WIDTH}px;pointer-events:none;`;
+  holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;pointer-events:none;`;
   holder.appendChild(clone);
   document.body.appendChild(holder);
 
@@ -110,8 +107,8 @@ async function render(node: HTMLElement): Promise<string> {
     return await toPng(clone, {
       pixelRatio: SCALE,
       backgroundColor: lightVars['--share-bg'],
-      width: EXPORT_WIDTH,
-      height: EXPORT_HEIGHT,
+      width,
+      height,
       style: { transform: 'none', transition: 'none' } as Partial<CSSStyleDeclaration>,
     });
   } finally {
@@ -120,22 +117,20 @@ async function render(node: HTMLElement): Promise<string> {
 }
 
 function renderPoster(node: HTMLElement, key: string): Promise<string> {
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const job = render(node).then((src) => {
-    cache.set(key, Promise.resolve(src));
-    return src;
+  const hit = cache.get(node);
+  if (hit?.key === key) return hit.job;
+  const job = render(node);
+  cache.set(node, { key, job });
+  job.catch(() => {
+    if (cache.get(node)?.job === job) cache.delete(node);
   });
-  // 失败不缓存，允许重试
-  job.catch(() => cache.delete(key));
-  cache.set(key, job);
   return job;
 }
 
 /** 渲染成可直接交给 navigator.share 的文件；文件名即相册里看到的图片名 */
 export async function renderShareFile(node: HTMLElement, filename: string): Promise<File> {
-  // 文件名里带着呼号与年份，再加上卡片当前标记的长度，足以区分不同的卡
-  const dataUrl = await renderPoster(node, `${filename}:${node.innerHTML.length}`);
+  // 版式、语言或数据变化后不复用旧海报。
+  const dataUrl = await renderPoster(node, `${filename}:${node.dataset.layout}:${node.innerHTML}`);
   const blob = await (await fetch(dataUrl)).blob();
   return new File([blob], filename, { type: 'image/png' });
 }

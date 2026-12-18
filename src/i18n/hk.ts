@@ -96,7 +96,9 @@ export const hk: Record<string, string> = {
   'onboarding.privacy': '登入資料只用於本次請求。原始日誌不會儲存，僅在本機快取統計結果。',
   'onboarding.lotw.user': 'LoTW 使用者名稱 / 呼號',
   'onboarding.lotw.user.ph': '例如 BH1ABC',
-  'onboarding.lotw.since': '通聯起始日期（設備本地時間）',
+  'onboarding.lotw.since': '通聯起始日期',
+  'onboarding.lotw.localTime': '裝置本地時間',
+  'onboarding.lotw.allDates': '不限日期',
   'onboarding.lotw.password': 'LoTW 密碼',
   'onboarding.lotw.password.ph': '輸入 LoTW 密碼',
   'onboarding.lotw.show': '顯示',
@@ -459,6 +461,8 @@ export const hk: Record<string, string> = {
 
   // ── 其他組件 ──────────────────────────────────────────
   'sheet.close': '關閉',
+  'share.poster.landscape': '橫版',
+  'share.poster.portrait': '直版',
   'share.poster.title': '分享海報',
   'share.poster.close': '關閉分享海報',
   'share.poster.meta': '{call} 的 {year} 年度業餘無線電總結',

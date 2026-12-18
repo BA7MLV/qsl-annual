@@ -1374,3 +1374,14 @@ body {
   from { opacity: .55; translate: 0 8px; }
   to { opacity: 1; translate: 0 0; }
 }
+
+/* Portrait layout is fixed in design pixels, independent of the preview viewport. */
+.share-poster[data-layout="portrait"] .poster-badge,
+.share-poster[data-layout="portrait"] .poster-metrics { grid-column:span 6; }
+.share-poster[data-layout="portrait"] .poster-badge { position:relative; }
+.share-poster[data-layout="portrait"] .poster-badge > :first-child { max-width:51%; }
+.share-poster[data-layout="portrait"] .poster-metrics > :first-child > div { padding-inline:7px; }
+.share-poster[data-layout="portrait"] .poster-metrics > :first-child .tnum { font-size:17px; }
+.share-poster[data-layout="portrait"] .poster-hours { width:184px; }
+.share-poster[data-layout="portrait"] .poster-headline { font-size:18px; }
+.share-poster[data-layout="portrait"] .poster-badge .share-call { color:white; }

@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../store';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { POSTER_ASPECT, POSTER_WIDTH, Poster } from './Poster';
+import { POSTER_SIZES, type PosterLayout, Poster } from './Poster';
 import { renderShareFile } from '../lib/posterImage';
-import { Button } from './Button';
+import { Button, Segmented } from './Button';
 import { BottomSheet, SHEET_QUERY } from './Sheet';
 import { Download, Share2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
@@ -29,8 +29,8 @@ function canShareFile(file: File): boolean {
 /**
  * 分享海报。
  *
- * 就地开面板，不再跳去单独一页。面板里只有一张卡：白色 8:5 横版，
- * 既是预览，也是点「分享」时导出的那张图（2× PNG，1600×1000）。
+ * 就地开面板，不再跳去单独一页。横竖版使用同一张预览卡，
+ * 既是预览，也是点「分享」时导出的那张图（2× PNG）。
  *
  * 点分享走浏览器分享面板（navigator.share）。系统没有这个能力时，
  * 退回下载同一张图。下载图标也可以直接保存 PNG，不打开分享面板。
@@ -105,7 +105,8 @@ function SharePanel({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.5);
-  const [cardBox, setCardBox] = useState({ w: POSTER_WIDTH, h: POSTER_WIDTH * POSTER_ASPECT });
+  const [layout, setLayout] = useState<PosterLayout>(narrow ? 'portrait' : 'landscape');
+  const [cardBox, setCardBox] = useState<{ w: number; h: number }>(POSTER_SIZES[layout]);
   const [exporting, setExporting] = useState<'share' | 'download' | null>(null);
 
   /*
@@ -135,7 +136,7 @@ function SharePanel({
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [narrow]);
+  }, [narrow, layout]);
 
   const exportPoster = async (action: 'share' | 'download') => {
     const node = cardRef.current;
@@ -143,7 +144,7 @@ function SharePanel({
     setExporting(action);
     const call = stats.callsign || 'HAM';
     try {
-      const file = await renderShareFile(node, `QSL-Year-${call}-${year}.png`);
+      const file = await renderShareFile(node, `QSL-Year-${call}-${year}-${layout}.png`);
       if (action === 'download') {
         downloadFile(file);
         return;
@@ -203,6 +204,14 @@ function SharePanel({
         </div>
       )}
 
+      <fieldset disabled={!!exporting} className="mx-auto w-full max-w-[300px] shrink-0 disabled:opacity-60">
+        <Segmented<PosterLayout> size="md" value={layout} onChange={setLayout}
+          options={[
+            { value: 'landscape', label: t('share.poster.landscape') + ' 8:5' },
+            { value: 'portrait', label: t('share.poster.portrait') + ' 5:8' },
+          ]} />
+      </fieldset>
+
       {/* 舞台：高度由面板决定；预览按可用空间等比缩放，卡片始终完整可见 */}
       <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
         <div className="absolute inset-0 flex items-center justify-center">
@@ -214,7 +223,7 @@ function SharePanel({
             }}
           >
             <div className="absolute left-0 top-0" style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-              <Poster ref={cardRef} stats={stats} badges={badges} year={year} />
+              <Poster layout={layout} ref={cardRef} stats={stats} badges={badges} year={year} />
             </div>
           </div>
         </div>

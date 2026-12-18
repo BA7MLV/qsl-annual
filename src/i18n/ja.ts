@@ -93,7 +93,9 @@ export const ja: Record<string, string> = {
   'onboarding.privacy': '認証情報は今回の通信にのみ使用します。端末には統計結果のみ保存します。',
   'onboarding.lotw.user': 'LoTW ユーザー名 / コールサイン',
   'onboarding.lotw.user.ph': '例：BH1ABC',
-  'onboarding.lotw.since': '交信開始日（端末の現地時間）',
+  'onboarding.lotw.since': '交信開始日',
+  'onboarding.lotw.localTime': '端末の現地時間',
+  'onboarding.lotw.allDates': '日付指定なし',
   'onboarding.lotw.password': 'LoTW パスワード',
   'onboarding.lotw.password.ph': 'LoTW パスワードを入力',
   'onboarding.lotw.show': '表示',
@@ -456,6 +458,8 @@ export const ja: Record<string, string> = {
 
   // ── その他のコンポーネント ────────────────────────────
   'sheet.close': '閉じる',
+  'share.poster.landscape': '横向き',
+  'share.poster.portrait': '縦向き',
   'share.poster.title': '共有ポスター',
   'share.poster.close': '共有ポスターを閉じる',
   'share.poster.meta': '{call}、{year} 年のアマチュア無線のまとめ',

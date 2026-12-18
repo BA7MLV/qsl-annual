@@ -59,3 +59,22 @@
 @media (prefers-reduced-motion:reduce) {
   .source-stage > div { transform:none; opacity:1; }
 }
+
+.lotw-date { position:relative; min-width:0; }
+.lotw-date-face { display:none; }
+@media (max-width: 639px), (pointer: coarse) {
+  /* Native date control remains the only interactive element, including on iOS. */
+  .lotw-date .lotw-date-face {
+    display:flex; align-items:center; justify-content:space-between; padding-right:16px;
+    font-variant-numeric:tabular-nums; pointer-events:none;
+  }
+  #lotw-since {
+    position:absolute; inset:0; opacity:0; margin:0; max-width:100%; cursor:pointer;
+  }
+  #lotw-since::-webkit-calendar-picker-indicator {
+    position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; cursor:pointer;
+  }
+  #lotw-since:focus + .lotw-date-face {
+    border-color:#0071e3; box-shadow:0 0 0 3px #0080ff30;
+  }
+}

@@ -53,7 +53,7 @@ Fetch your log from ARRL LoTW or import a local ADIF file, explore annual statis
 - **A complete year in numbers**: QSO and QSL counts with confirmation rate, band and mode breakdowns, 24-hour rhythm, DXCC, satellites and EME, a Maidenhead grid map, and your longest contact (ODX).
 - **Scroll-driven journey**: chapter by chapter, a globe animation walks through volume, rhythm, bands, and reach.
 - **Playful badges**: 12 rules scored from real ADIF fields, never random, producing one headline badge and up to three runners-up.
-- **Two things to share**: an 8:5 landscape PNG poster (exported at 2×, 1600×1000) and a 36-second 16:9 short video recorded in the browser with optional music.
+- **Two things to share**: a landscape or portrait PNG poster (1600×1000 or 1000×1600) and a 36-second 16:9 short video recorded in the browser with optional music.
 - **Verifiable builds**: GitHub Actions builds and publishes to Pages with an SLSA build provenance attestation.
 
 ## Screenshots
@@ -87,7 +87,7 @@ In local development, click **载入演示日志** (Load demo log) to walk throu
 
 1. **Choose a log source.** Select **本地 ADIF** (Import local ADIF) and drop in an `.adi`, `.adif`, or `.txt` file, or select **LoTW 账号** (Fetch from LoTW), enter your credentials and a start date, and decide whether to fetch only confirmed QSOs. The interface follows your browser language (Simplified or Traditional Chinese, English, or Japanese).
 2. **Explore the report.** Pick a year from your log to see QSO and QSL totals, band and mode breakdowns, operating hours, DXCC, satellite rankings, the grid map, and ODX.
-3. **Share it.** Click **生成分享海报** (Create share poster) for an 8:5 white card; **分享** (Share) opens the system share sheet and falls back to a download. **生成分享视频** (Create share video) records a 36-second landscape clip locally.
+3. **Share it.** Click **生成分享海报** (Create share poster) to choose landscape or portrait; **分享** (Share) opens the system share sheet and falls back to a download. **生成分享视频** (Create share video) records a 36-second landscape clip locally.
 
 > [!NOTE]
 > The latest aggregated result is stored in IndexedDB so a reload keeps the report. Raw ADIF files and LoTW passwords are never stored.
@@ -106,7 +106,7 @@ If LoTW fetching fails, export `lotwreport.adi` from LoTW and import it locally;
 
 ### Shareable output
 
-- **Poster**: an 800-wide design at an 8:5 ratio, rendered at 2× into a 1600×1000 PNG. The preview and the export are the same DOM tree, so what you see is what you get; the QR code is already baked into the DOM before export.
+- **Poster**: export a 1600×1000 landscape or 1000×1600 portrait PNG. The preview and the export are the same DOM tree, so what you see is what you get; the QR code is already baked into the DOM before export.
 - **Short video**: 16:9, 36 seconds, recorded from a canvas with `MediaRecorder`, preferring MP4 (H.264 + AAC) and falling back to WebM (VP8 + Opus). Music (*频率上见*, `public/reel/73.mp3`) is optional. Keep the page in the foreground while it records.
 
 ## Before importing

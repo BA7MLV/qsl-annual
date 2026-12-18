@@ -94,7 +94,9 @@ export const zh: Record<string, string> = {
   'onboarding.privacy': '登录信息仅用于本次请求。原始日志不落盘，仅在本机缓存统计结果。',
   'onboarding.lotw.user': 'LoTW 用户名 / 呼号',
   'onboarding.lotw.user.ph': '例如 BH1ABC',
-  'onboarding.lotw.since': '通联起始日期（设备本地时间）',
+  'onboarding.lotw.since': '通联起始日期',
+  'onboarding.lotw.localTime': '设备本地时间',
+  'onboarding.lotw.allDates': '不限日期',
   'onboarding.lotw.password': 'LoTW 密码',
   'onboarding.lotw.password.ph': '输入 LoTW 密码',
   'onboarding.lotw.show': '显示',
@@ -457,6 +459,8 @@ export const zh: Record<string, string> = {
 
   // ── 其他组件 ──────────────────────────────────────────
   'sheet.close': '关闭',
+  'share.poster.landscape': '横版',
+  'share.poster.portrait': '竖版',
   'share.poster.title': '分享海报',
   'share.poster.close': '关闭分享海报',
   'share.poster.meta': '{call} 的 {year} 年度业余无线电总结',

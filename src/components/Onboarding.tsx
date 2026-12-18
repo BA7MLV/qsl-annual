@@ -18,7 +18,7 @@ import {
   Check,
   FileUp,
   Lock,
-  Eye, EyeOff, Radio,
+  CalendarDays, Eye, EyeOff, Radio,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -369,9 +369,20 @@ function LotwForm({
           </div>
         </div>
         <div>
-          <label htmlFor="lotw-since">{t('onboarding.lotw.since')}</label>
-          <input id="lotw-since" name="since" type="date" className="lotw-input"
-            value={since} onChange={e => setSince(e.target.value)} />
+          <label htmlFor="lotw-since">
+            <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              {t('onboarding.lotw.since')}
+              <span className="text-xs font-normal text-[#606067] dark:text-[#afb2ba]">{t('onboarding.lotw.localTime')}</span>
+            </span>
+          </label>
+          <div className="lotw-date">
+            <input id="lotw-since" name="since" type="date" className="lotw-input"
+              value={since} onChange={e => setSince(e.target.value)} />
+            <span aria-hidden="true" className="lotw-date-face lotw-input">
+              {since ? since.replaceAll('-', '/') : t('onboarding.lotw.allDates')}
+              <CalendarDays size={18} className="opacity-75" />
+            </span>
+          </div>
         </div>
         <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
           <input type="checkbox" checked={confirmedOnly} onChange={e => setConfirmedOnly(e.target.checked)}

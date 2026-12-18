@@ -93,7 +93,9 @@ export const en: Record<string, string> = {
   'onboarding.privacy': 'Credentials are used for this request only. Only summary statistics are cached on this device.',
   'onboarding.lotw.user': 'LoTW username / callsign',
   'onboarding.lotw.user.ph': 'e.g. BH1ABC',
-  'onboarding.lotw.since': 'QSO start date (device local time)',
+  'onboarding.lotw.since': 'QSO start date',
+  'onboarding.lotw.localTime': 'Device local time',
+  'onboarding.lotw.allDates': 'All dates',
   'onboarding.lotw.password': 'LoTW password',
   'onboarding.lotw.password.ph': 'Enter your LoTW password',
   'onboarding.lotw.show': 'Show',
@@ -472,6 +474,8 @@ export const en: Record<string, string> = {
 
   // ── Other components ──────────────────────────────────
   'sheet.close': 'Close',
+  'share.poster.landscape': 'Landscape',
+  'share.poster.portrait': 'Portrait',
   'share.poster.title': 'Share poster',
   'share.poster.close': 'Close share poster',
   'share.poster.meta': '{call}, {year} amateur radio year in review',
