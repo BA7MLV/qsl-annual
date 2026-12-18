@@ -5,28 +5,21 @@
 import type { BandStat, ModeGroup, ModeStat, OdxRecord, QsoRecord, YearStats } from './types';
 import { canonicalMode } from './adif';
 import { gridDistanceKm, gridToLatLon } from './maidenhead';
+import { t, type Lang } from '../i18n';
 
-const CONTINENT_NAMES: Record<string, string> = {
-  AF: '非洲',
-  AS: '亚洲',
-  EU: '欧洲',
-  NA: '北美',
-  SA: '南美',
-  OC: '大洋洲',
-  AN: '南极洲',
-};
+const CONTINENT_CODES = ['AF', 'AS', 'EU', 'NA', 'SA', 'OC', 'AN'] as const;
 
 const ISS_NAMES = new Set(['ISS', 'ARISS', 'INTERNATIONAL SPACE STATION']);
 
-/** 大洲的中文名；没有收录的代码原样返回 */
-export function continentName(code: string): string {
+/** 大洲名称（按语言取字典）；没有收录的代码原样返回 */
+export function continentName(code: string, lang: Lang = 'zh'): string {
   const c = code.toUpperCase();
-  return CONTINENT_NAMES[c] ?? c;
+  return (CONTINENT_CODES as readonly string[]).includes(c) ? t(lang, `continent.${c}`) : c;
 }
 
-export function continentLabel(code: string): string {
+export function continentLabel(code: string, lang: Lang = 'zh'): string {
   const c = code.toUpperCase();
-  return CONTINENT_NAMES[c] ? `${c} ${CONTINENT_NAMES[c]}` : c;
+  return (CONTINENT_CODES as readonly string[]).includes(c) ? `${c} ${t(lang, `continent.${c}`)}` : c;
 }
 
 interface YearBucket {
@@ -37,6 +30,7 @@ interface YearBucket {
   /** DXCC 实体 → 次数 */
   dxcc: Map<string, number>;
   dxccConfirmed: Set<string>;
+  dxccMissing: number;
   continents: Set<string>;
   daily: Map<string, number>;
   bands: Map<string, { qso: number; qsl: number }>;
@@ -127,7 +121,18 @@ export class StatsEngine {
 
   add(rec: QsoRecord): void {
     this.totalRecords++;
-    const year = Number(rec.date.slice(0, 4));
+    // Calendar buckets use the same local instant as the hour histogram.
+    // Keep date-only QSL delays on the original UTC calendar.
+    const utcDate = rec.date;
+    const instant = new Date(Date.UTC(+utcDate.slice(0, 4), +utcDate.slice(4, 6) - 1,
+      +utcDate.slice(6), +rec.timeOn.slice(0, 2), +rec.timeOn.slice(2, 4)));
+    if (!Number.isFinite(instant.getTime())) { this.skipped++; return; }
+    if (rec.timeOn) {
+      const offset = this.opts.tzOffsetHours ?? -instant.getTimezoneOffset() / 60;
+      instant.setTime(instant.getTime() + offset * 3600000);
+      rec = { ...rec, date: instant.toISOString().slice(0, 10).replace(/-/g, '') };
+    }
+    const year = instant.getUTCFullYear();
     if (!Number.isFinite(year) || year < 1945 || year > 2100) {
       this.skipped++;
       return;
@@ -139,9 +144,14 @@ export class StatsEngine {
     if (confirmed) b.qsl++;
     if (rec.station) b.stations.set(rec.station, (b.stations.get(rec.station) ?? 0) + 1);
 
-    const dxccKey = rec.dxcc ? `#${rec.dxcc}` : rec.country || rec.call.slice(0, 2);
-    b.dxcc.set(dxccKey, (b.dxcc.get(dxccKey) ?? 0) + 1);
-    if (confirmed) b.dxccConfirmed.add(dxccKey);
+    // Neither a callsign prefix nor a country label uniquely identifies an entity.
+    if (rec.dxcc && rec.dxcc > 0 && Number.isInteger(rec.dxcc)) {
+      const key = '#' + rec.dxcc;
+      b.dxcc.set(key, (b.dxcc.get(key) ?? 0) + 1);
+      if (confirmed) b.dxccConfirmed.add(key);
+    } else {
+      b.dxccMissing++;
+    }
     if (rec.cont) b.continents.add(rec.cont.toUpperCase());
     if (rec.country) b.countries.set(rec.country, (b.countries.get(rec.country) ?? 0) + 1);
 
@@ -158,16 +168,13 @@ export class StatsEngine {
     b.modes.set(cm.key, mode);
     b.groups[rec.modeGroup]++;
 
-    const hour = localHour(rec.timeOn, this.opts.tzOffsetHours);
-    const hIdx = Math.floor(hour) % 24;
-    b.byHour[hIdx]++;
-    if (hour >= 22 || hour < 2) b.night++;
-    if (hour >= 5 && hour < 8) b.morning++;
-
-    const utc = new Date(
-      Date.UTC(Number(rec.date.slice(0, 4)), Number(rec.date.slice(4, 6)) - 1, Number(rec.date.slice(6, 8))),
-    );
-    const dow = utc.getUTCDay();
+    if (rec.timeOn) {
+      const hour = instant.getUTCHours();
+      b.byHour[hour]++;
+      if (hour >= 22 || hour < 2) b.night++;
+      if (hour >= 5 && hour < 8) b.morning++;
+    }
+    const dow = instant.getUTCDay();
     if (dow === 0 || dow === 6) b.weekend++;
 
     if (rec.propMode === 'EME') {
@@ -180,11 +187,14 @@ export class StatsEngine {
         counts.set(name, (counts.get(name) ?? 0) + 1);
       }
     }
-    if (rec.grid) {
-      b.grids.add(rec.grid);
-      b.gridCounts.set(rec.grid, (b.gridCounts.get(rec.grid) ?? 0) + 1);
+    // A VUCC boundary contact can cover multiple squares but is still one QSO.
+    const grids = rec.grid && gridToLatLon(rec.grid) ? [rec.grid] : rec.vuccGrids ?? [];
+    const homes = rec.myGrid && gridToLatLon(rec.myGrid) ? [rec.myGrid] : rec.myVuccGrids ?? [];
+    for (const grid of grids) {
+      b.grids.add(grid);
+      b.gridCounts.set(grid, (b.gridCounts.get(grid) ?? 0) + 1);
     }
-    if (rec.myGrid) b.myGrids.set(rec.myGrid, (b.myGrids.get(rec.myGrid) ?? 0) + 1);
+    for (const home of homes) b.myGrids.set(home, (b.myGrids.get(home) ?? 0) + 1);
 
     b.months[Number(rec.date.slice(4, 6)) - 1]++;
 
@@ -194,21 +204,24 @@ export class StatsEngine {
     b.buddies.set(rec.call, buddy);
 
     if (confirmed && rec.qslDate) {
-      const d = dayDiff(rec.date, rec.qslDate);
+      const d = dayDiff(utcDate, rec.qslDate);
       if (d >= 0 && (!b.fastQsl || d < b.fastQsl.days)) {
-        b.fastQsl = { call: rec.call, qsoDate: rec.date, qslDate: rec.qslDate, days: d };
+        b.fastQsl = { call: rec.call, qsoDate: utcDate, qslDate: rec.qslDate, days: d };
       }
     }
 
-    if (rec.grid) {
+    const terrestrial = !rec.satName && rec.propMode !== 'SAT' && rec.propMode !== 'EME';
+    if (terrestrial && grids.length) {
+      // Use one representative grid pair per contact for approximate distances.
+      rec = { ...rec, grid: grids[0], myGrid: homes[0] };
       const myGrid = rec.myGrid || b.fallbackGrid;
       if (myGrid) {
-        this.considerOdx(b, rec.grid, myGrid, rec);
+        this.considerOdx(b, grids[0], myGrid, rec);
       } else if (b.deferred.length < MAX_DEFERRED) {
         // 本方网格在文件前部没出现时先缓存，finalize 时再算
         b.deferred.push({
           call: rec.call,
-          grid: rec.grid,
+          grid: grids[0],
           band: rec.band,
           mode: rec.mode,
           date: rec.date,
@@ -252,6 +265,7 @@ export class StatsEngine {
         stations: new Map(),
         dxcc: new Map(),
         dxccConfirmed: new Set(),
+        dxccMissing: 0,
         continents: new Set(),
         daily: new Map(),
         bands: new Map(),
@@ -392,6 +406,7 @@ export class StatsEngine {
       qslTotal: b.qsl,
       qslRate,
       dxccCount: b.dxcc.size,
+      dxccMissing: b.dxccMissing,
       dxccConfirmed: b.dxccConfirmed.size,
       dxccList: [...b.dxcc.keys()].slice(0, 120),
       continents: [...b.continents].sort(),
@@ -413,7 +428,7 @@ export class StatsEngine {
         peakHourCount: b.byHour[peakHour],
       },
       morning: { count: b.morning, share: (b.morning / hourTotal) * 100 },
-      weekendShare: (b.weekend / hourTotal) * 100,
+      weekendShare: (b.weekend / b.qso) * 100,
       emeCount: b.emeCount,
       satellites: {
         count: b.satellites.count,

@@ -33,7 +33,7 @@ export interface ScrollMark {
   label?: string;
   /** 悬浮卡正文（最多两行） */
   detail?: string;
-  /** 小标签，如「3 张表 · 17 行」 */
+  /** 小标签，如「3 张表，17 行」 */
   tag?: string;
 }
 

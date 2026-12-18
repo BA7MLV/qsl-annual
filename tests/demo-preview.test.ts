@@ -20,6 +20,7 @@ describe('首屏演示预览', () => {
     engine.finalizeGrids();
     const year = engine.results()[0];
 
+    expect(year.buddy).toEqual({ call: 'JA1QRF', count: 12, days: 12 });
     expect({
       grids: year.grids.count,
       days: year.activeDays,

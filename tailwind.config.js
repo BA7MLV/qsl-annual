@@ -33,10 +33,16 @@ export default {
           yellow: '#FFCC00',
         },
       },
+      // 圆角只有这一组：外层 32，按 r = R − p 逐层收，
+      // 全部落在 4px 网格上（见 src/index.css 的设计令牌）。
       borderRadius: {
-        card: '32px',
-        panel: '12px',
-        chip: '4px',
+        card: 'var(--r-card)',
+        inset: 'var(--r-inset)',
+        tile: 'var(--r-tile)',
+        panel: 'var(--r-panel)',
+        control: 'var(--r-control)',
+        chip: 'var(--r-chip)',
+        pill: 'var(--r-pill)',
       },
       boxShadow: {
         card: '0 8px 30px rgb(0 0 0 / 0.04)',

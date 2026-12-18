@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { prefersReducedMotion, sizeMotion } from '../lib/motion';
+import { useI18n } from '../i18n';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -26,7 +27,7 @@ export function BottomSheet({
   initialFocus,
   children,
   className = '',
-  closeLabel = '关闭',
+  closeLabel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -37,6 +38,8 @@ export function BottomSheet({
   className?: string;
   closeLabel?: string;
 }) {
+  const { t } = useI18n();
+  const closeText = closeLabel ?? t('sheet.close');
   const [present, setPresent] = useState(open);
   const [shown, setShown] = useState(false);
   const [dur, setDur] = useState(240);
@@ -255,7 +258,7 @@ export function BottomSheet({
           <span aria-hidden="true" className="h-1 w-9 rounded-full bg-black/15 dark:bg-white/25" />
           <button
             type="button"
-            aria-label={closeLabel}
+            aria-label={closeText}
             onClick={onClose}
             className="absolute right-0 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-[#6E6E73] transition hover:bg-black/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:text-[#98989D] dark:hover:bg-white/[0.08] dark:focus-visible:ring-white/25"
           >

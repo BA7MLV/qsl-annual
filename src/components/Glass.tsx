@@ -4,6 +4,7 @@ import { Menu as MenuIcon, X } from 'lucide-react';
 import { BottomSheet, SHEET_QUERY } from './Sheet';
 import { ScrollArea } from './scroll/ScrollArea';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useI18n } from '../i18n';
 
 /**
  * 液态玻璃控件。
@@ -52,7 +53,7 @@ export function GlassPanel({
   className?: string;
   as?: 'div' | 'section' | 'aside';
 }) {
-  return <Tag className={['glass rounded-[24px]', className].join(' ')}>{children}</Tag>;
+  return <Tag className={['glass rounded-inset', className].join(' ')}>{children}</Tag>;
 }
 
 export interface MenuItem {
@@ -71,12 +72,15 @@ export interface MenuItem {
 export function GlassMenu({
   items,
   footer,
-  label = '菜单',
+  label,
 }: {
   items: MenuItem[];
   footer?: ReactNode;
   label?: string;
 }) {
+  const { t } = useI18n();
+  const menuLabel = label ?? t('glass.menu');
+  const closeMenuLabel = t('glass.closeMenu');
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -134,7 +138,7 @@ export function GlassMenu({
         // 深色开关在 footer，不在这块里，因此不会成为 menu 的非法子项。
         <div
           role={narrow ? 'menu' : undefined}
-          aria-label={narrow ? label : undefined}
+          aria-label={narrow ? menuLabel : undefined}
           className="relative z-[3] flex flex-col"
         >
           {items.map((it) => (
@@ -151,9 +155,10 @@ export function GlassMenu({
                   it.onSelect();
                 }}
                 className={[
-                  'flex w-full items-start gap-2.5 rounded-[14px] text-left transition hover:bg-black/[0.055] focus-visible:bg-black/[0.055] focus-visible:outline-none dark:hover:bg-white/[0.09] dark:focus-visible:bg-white/[0.09]',
+                  // 菜单项的圆角跟着所在面板走：手机 sheet 24 − 12 = 12，宽屏浮层 24 − 8 = 16
+                  'flex w-full items-start gap-2.5 text-left transition hover:bg-black/[0.055] focus-visible:bg-black/[0.055] focus-visible:outline-none dark:hover:bg-white/[0.09] dark:focus-visible:bg-white/[0.09]',
+                  narrow ? 'rounded-panel px-3 py-3' : 'rounded-tile px-2.5 py-2',
                   it.destructive ? 'text-red-700 dark:text-red-400' : 'text-[#1D1D1F] dark:text-[#F5F5F7]',
-                  narrow ? 'px-3 py-3' : 'px-2.5 py-2',
                 ].join(' ')}
               >
                 <span className={it.destructive ? 'mt-0.5 shrink-0' : 'mt-0.5 shrink-0 text-[#6E6E73] dark:text-[#98989D]'}>
@@ -196,7 +201,7 @@ export function GlassMenu({
         type="button"
         // 宽屏时这个按钮就是浮层的开关；窄屏时浮层变成 sheet（role=dialog），
         // 开关的展开语义交给 sheet，按钮只保留「打开菜单」的含义。
-        aria-label={narrow ? label : open ? '关闭菜单' : label}
+        aria-label={narrow ? menuLabel : open ? closeMenuLabel : menuLabel}
         aria-expanded={open}
         aria-haspopup={narrow ? 'dialog' : 'menu'}
         aria-controls={!narrow && open ? panelId : undefined}
@@ -216,8 +221,8 @@ export function GlassMenu({
         <BottomSheet
           open={open}
           onClose={() => close(true)}
-          label="菜单"
-          closeLabel="关闭菜单"
+          label={menuLabel}
+          closeLabel={closeMenuLabel}
           initialFocus="[data-menu-item]"
         >
           {body}
@@ -239,7 +244,7 @@ export function GlassMenu({
             }
           }}
           className={[
-            'glass absolute right-0 top-[calc(100%+8px)] max-h-[calc(100dvh-5rem)] w-[244px] origin-top-right rounded-[22px]',
+            'glass absolute right-0 top-[calc(100%+8px)] max-h-[calc(100dvh-5rem)] w-[244px] origin-top-right rounded-inset',
             'transition-[opacity,transform,visibility] duration-200',
             open
               ? 'pointer-events-auto scale-100 opacity-100'
@@ -253,8 +258,8 @@ export function GlassMenu({
            */}
           <ScrollArea
             className="max-h-[calc(100dvh-5rem)]"
-            scrollerClassName="max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-[22px] py-1.5 pl-1.5 pr-[10px]"
-            label={label}
+            scrollerClassName="max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-inset py-2 pl-2 pr-[10px]"
+            label={menuLabel}
           >
             {body}
           </ScrollArea>

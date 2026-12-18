@@ -10,19 +10,21 @@ import { ShareSheet } from './components/ShareSheet';
 import { Halo } from './components/Halo';
 import { PageScrollBar } from './components/scroll/ScrollArea';
 import type { ScrollMark } from './components/scroll/ScrollArea';
+import { useI18n } from './i18n';
 
 /**
  * 整页滚动条上的地标：回顾页是章节，总览页是每一节的标题。
  * 量的是元素在文档里的位置；内容换版式（年份、数据不同）后由 marksKey 触发重挂。
+ * fallback 只在对应元素暂时没有标题时兜底，用字典里的 section 名。
  */
 const SUMMARY_SECTIONS: Array<[string, string]> = [
-  ['sec-overview', '年度总览'],
-  ['sec-heatmap', '活跃天数'],
-  ['sec-highlights', '年度高光'],
-  ['sec-covers', '九张卡片'],
-  ['sec-bands', '全频段战绩'],
-  ['sec-chapters', '电波叙事'],
-  ['sec-rank', '榜单'],
+  ['sec-overview', 'summary.title.suffix'],
+  ['sec-heatmap', 'summary.heatmap.aria'],
+  ['sec-highlights', 'story.section.highlights'],
+  ['sec-covers', 'story.section.covers'],
+  ['sec-bands', 'story.section.bands'],
+  ['sec-chapters', 'story.section.chapters'],
+  ['sec-rank', 'summary.countries.title'],
 ];
 
 function journeyMarks(): ScrollMark[] {
@@ -35,17 +37,17 @@ function journeyMarks(): ScrollMark[] {
       .join(' ')
       .trim();
     const line = el.querySelector('p')?.textContent?.trim() ?? '';
-    out.push({ id: `turn-${out.length}`, top: el.getBoundingClientRect().top + window.scrollY, label: title, detail: metric ? `${metric}。${line}` : line });
+    out.push({ id: `turn-${out.length}`, top: el.getBoundingClientRect().top + window.scrollY, label: title, detail: metric ? `${metric} — ${line}` : line });
   });
   return out;
 }
 
-function summaryMarks(): ScrollMark[] {
+function summaryMarks(t: (key: string) => string): ScrollMark[] {
   const out: ScrollMark[] = [];
-  for (const [id, fallback] of SUMMARY_SECTIONS) {
+  for (const [id, fallbackKey] of SUMMARY_SECTIONS) {
     const el = document.getElementById(id);
     if (!el) continue;
-    const heading = el.querySelector('h1, h2, .text-lg.font-bold')?.textContent?.trim() || fallback;
+    const heading = el.querySelector('h1, h2, .text-lg.font-bold')?.textContent?.trim() || t(fallbackKey);
     out.push({ id, top: el.getBoundingClientRect().top + window.scrollY, label: heading });
   }
   return out;
@@ -53,6 +55,7 @@ function summaryMarks(): ScrollMark[] {
 
 function Shell() {
   const { view, toasts, booted, share, closeShare, stats } = useApp();
+  const { t } = useI18n();
   const [trustOpen, setTrustOpen] = useState(false);
   const closeTrust = useCallback(() => setTrustOpen(false), []);
   const [marks, setMarks] = useState<ScrollMark[]>([]);
@@ -67,7 +70,7 @@ function Shell() {
   const collect = useCallback(
     (kind: 'journey' | 'summary') => {
       const read = () => {
-        const next = kind === 'journey' ? journeyMarks() : summaryMarks();
+        const next = kind === 'journey' ? journeyMarks() : summaryMarks(t);
         setMarks(next);
         setMarksKey(`${kind}:${next.map((m) => Math.round(m.top)).join(',')}`);
       };
@@ -75,7 +78,7 @@ function Shell() {
       const timer = window.setTimeout(read, 600);
       return () => window.clearTimeout(timer);
     },
-    [],
+    [t],
   );
 
   useEffect(() => {
@@ -98,7 +101,7 @@ function Shell() {
         href={view === 'onboarding' ? '#sources' : view === 'journey' ? '#skip-story' : '#summary-title'}
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg dark:focus:bg-[#1C1C1E]"
       >
-        {view === 'onboarding' ? '跳到日志导入' : '跳到年度总览'}
+        {view === 'onboarding' ? t('app.skip.onboarding') : t('app.skip.summary')}
       </a>
       <TopBar onTrust={() => setTrustOpen(true)} />
 
@@ -131,8 +134,7 @@ function Shell() {
       {/* 分享海报：就地开面板，不再单独占一页 */}
       <ShareSheet open={share} onClose={closeShare} />
       <Toasts toasts={toasts} />
-      {/* 「进入 Bento」那一帧的冲击波；静止时它不渲染任何东西 */}
-      <Halo />
+      <Halo view={view} />
       {/* 整页的细滚动条：回顾页的章节、总览页的每一节挂在轨道上 */}
       <PageScrollBar marks={marks} marksKey={marksKey} />
     </div>

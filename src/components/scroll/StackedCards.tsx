@@ -15,7 +15,7 @@ import {
  *
  * 每张卡都钉住，比上一张低 16px，后一张盖住前一张，只露出 16px 的边。
  * 一张卡被后来的推进去时按 k 缩小、压暗；最后一张落位后停 320px，整叠一起离开。
- * 卡高 = min(720px, 视口高 − 钉住的顶 − (张数−1)·16px − 32px)，
+ * 卡高 = min(720px, 视口高 − 钉住的顶 − (张数−1)×16px − 32px)，
  * 每张卡推进的距离跟着卡高走，所以任何屏幕上都装得进一屏。
  */
 
@@ -84,7 +84,7 @@ export function StackedCards({
             {items.map((item, i) => (
               <article
                 key={item.title}
-                className={`stack-item r-continuous overflow-hidden rounded-[32px] border border-black/[0.06] ${item.tone} dark:border-white/[0.08]`}
+                className={`stack-item overflow-hidden rounded-card border border-black/[0.06] ${item.tone} dark:border-white/[0.08]`}
                 style={{ '--i': i } as CSSProperties}
               >
                 <StackFace item={item} />
@@ -105,7 +105,7 @@ export function StackedCards({
 function StackFace({ item }: { item: StackItem }) {
   const band = `${import.meta.env.BASE_URL}scene-band-${item.sky}.png`;
   return (
-    <div className="grid h-full grid-rows-[auto_1fr_auto] gap-5 p-5 sm:p-7">
+    <div className="grid h-full grid-rows-[auto_1fr_auto] gap-5 p-5">
       <span className="sr-only">{item.metric}</span>
       <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
         <div className="md:col-span-7">
@@ -118,7 +118,7 @@ function StackFace({ item }: { item: StackItem }) {
       </div>
       <div
         className={[
-          'relative overflow-hidden rounded-[18px]',
+          'relative overflow-hidden rounded-panel',
           'h-[clamp(96px,18vh,150px)] w-full',
           item.pictureAlign === 'right' ? 'md:ml-auto md:w-[58%]' : 'md:w-[58%]',
         ].join(' ')}

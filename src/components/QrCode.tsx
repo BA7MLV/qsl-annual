@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useI18n, t } from '../i18n';
 import { qrMatrix, siteUrl } from '../lib/qrcode';
 import type { QrMatrix } from '../lib/qrcode';
 
@@ -20,6 +21,7 @@ export function QrCode({
   modules?: QrMatrix;
 }) {
   const [matrix, setMatrix] = useState<QrMatrix | null>(modules ?? null);
+  const { lang } = useI18n();
 
   useEffect(() => {
     if (modules) {
@@ -59,7 +61,9 @@ export function QrCode({
       viewBox={`0 0 ${total} ${total}`}
       shapeRendering="crispEdges"
       role="img"
-      aria-label={`扫码打开 ${siteUrl()}`}
+      aria-label={t(lang, 'qr.aria', { url: siteUrl() })}
+      /* 导出器按这个属性等二维码挂载（lib/posterImage.ts），不依赖会随语言变化的 aria-label */
+      data-qr=""
       className="block"
     >
       <rect width={total} height={total} fill="#FFFFFF" />

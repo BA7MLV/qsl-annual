@@ -12,6 +12,7 @@ import { LotwIntegrityError, StreamBrokenError } from '../lib/parserClient';
 import { fetchLotwAdif, LotwError } from '../lib/lotw';
 import { fmtBytes } from '../lib/format';
 import type { ParseProgress, ParseResult } from '../lib/types';
+import { useI18n } from '../i18n';
 import {
   ArrowRight,
   Check,
@@ -26,6 +27,7 @@ type SourceTab = 'lotw' | 'adif';
 
 export function Onboarding() {
   const { result, applyResult, setView, toast, setCallsignOverride } = useApp();
+  const { lang, t } = useI18n();
   const [tab, setTab] = useState<SourceTab>('lotw');
   const [progress, setProgress] = useState<ParseProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export function Onboarding() {
       } catch (err) {
         // 主动取消不是失败：收起进度并给一句确认，别让界面像什么都没发生
         if (err instanceof DOMException && err.name === 'AbortError') {
-          toast('已取消解析');
+          toast(t('onboarding.cancelled'));
           return;
         }
         setError(err instanceof Error ? err.message : String(err));
@@ -60,25 +62,25 @@ export function Onboarding() {
         setProgress(null);
       }
     },
-    [onParsed, toast, setCallsignOverride],
+    [onParsed, toast, setCallsignOverride, t],
   );
 
   const onFile = useCallback(
     async (file: File) => {
       if (!/\.(adi|adif|txt)$/i.test(file.name) && file.type !== 'text/plain') {
-        setError('请选择 .adi / .adif / .txt 文件。');
+        setError(t('onboarding.error.filetype'));
         return;
       }
       if (file.size > 200 * 1024 * 1024) {
-        setError('文件超过 200 MB，建议先在日志软件里按年份导出。');
+        setError(t('onboarding.error.toobig'));
         return;
       }
       // 校验通过才登记重试：格式不对时重试也只会再报同一个错
-      const task = () => runTask((onProgress) => parseFile(file, onProgress));
+      const task = () => runTask((onProgress) => parseFile(file, onProgress, lang));
       lastTaskRef.current = task;
       await task();
     },
-    [runTask],
+    [runTask, lang, t],
   );
 
   return (
@@ -86,23 +88,23 @@ export function Onboarding() {
       <RadioIntro />
       <section id="sources" tabIndex={-1} className="source-stage px-4 outline-none">
       <div className="mx-auto w-full max-w-2xl">
-      <div className="card px-5 py-6 sm:px-8 sm:py-8">
+      <div className="card p-5">
         {result && (
           <button type="button" className="mb-5 flex items-center gap-2 text-sm text-apple-blue" onClick={() => setView('journey')}>
-            重温上次的电波回顾 <ArrowRight size={15} />
+            {t('onboarding.reopen')} <ArrowRight size={15} />
           </button>
         )}
         <div className="mb-6 text-center">
-          <h2 className="mb-2 text-2xl font-bold tracking-tight sm:text-3xl">获取你的通联日志</h2>
+          <h2 className="mb-2 text-2xl font-bold tracking-tight sm:text-3xl">{t('onboarding.title')}</h2>
           <p className="text-sm text-[#6E6E73] dark:text-[#98989D]">
-            从 LoTW 拉取或导入 ADIF 文件，日志在浏览器内解析。
+            {t('onboarding.subtitle')}
           </p>
         </div>
 
         <Segmented
           options={[
-            { value: 'lotw', label: 'LoTW 账号拉取' },
-            { value: 'adif', label: '本地 .adi 文件导入' },
+            { value: 'lotw', label: t('onboarding.tab.lotw') },
+            { value: 'adif', label: t('onboarding.tab.adif') },
           ]}
           value={tab}
           onChange={(v) => {
@@ -135,7 +137,7 @@ export function Onboarding() {
         {/* 错误框插在中间，展开时把「重试」和下面的内容连续推开 */}
         <EaseHeight open={error !== null}>
           {error && (
-          <div className="mt-4 rounded-[12px] bg-[#FF375F]/10 p-3 text-xs leading-relaxed text-[#D70015] dark:text-[#FF6961]">
+          <div className="mt-4 rounded-panel bg-[#FF375F]/10 p-3 text-xs leading-relaxed text-[#D70015] dark:text-[#FF6961]">
             <div className="flex items-start gap-2">
               <TriangleAlert size={14} className="mt-0.5 shrink-0" />
               <div className="min-w-0 flex-1 space-y-1">
@@ -158,7 +160,7 @@ export function Onboarding() {
                     if (task) void task();
                   }}
                 >
-                  重试
+                  {t('onboarding.retry')}
                 </button>
               </div>
             )}
@@ -180,17 +182,19 @@ export function Onboarding() {
         <EaseHeight open={!result && !progress}>
           <div className="mt-5 flex flex-col items-center justify-between gap-3 sm:flex-row">
             <span className="text-xs text-[#6E6E73] dark:text-[#98989D]">
-              没有 LoTW 账号？可以用内置演示日志走完整流程。
+              {t('onboarding.demo.hint')}
             </span>
             <Button
               variant="tertiary"
               icon={<Sparkles size={14} />}
               busy={busy}
               onClick={() =>
-                void runTask((onProgress) => parseDemo(`${import.meta.env.BASE_URL}demo/demo.adi`, onProgress))
+                void runTask((onProgress) =>
+                  parseDemo(`${import.meta.env.BASE_URL}demo/demo.adi`, onProgress, lang),
+                )
               }
             >
-              载入演示日志
+              {t('onboarding.demo.button')}
             </Button>
           </div>
         </EaseHeight>
@@ -198,7 +202,7 @@ export function Onboarding() {
       </div>
       <p className="mt-5 pb-4 text-center text-[11px] leading-relaxed text-[#6E6E73] dark:text-[#98989D]">
         <Lock size={11} className="mr-1 inline" />
-        凭据只在本次请求的内存中使用，不写入 localStorage / IndexedDB；原始日志不落盘，只缓存聚合后的统计结果。
+        {t('onboarding.privacy')}
       </p>
       </div>
       </section>
@@ -224,16 +228,17 @@ function LotwForm({
 }) {
   const [callsign, setCallsign] = useState('');
   const [password, setPassword] = useState('');
-  const [since, setSince] = useState('2026-01-01');
+  const [since, setSince] = useState(() => new Date().getFullYear() + '-01-01');
   const [confirmedOnly, setConfirmedOnly] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const { setCallsignOverride, toast } = useApp();
+  const { lang, t } = useI18n();
   const startedAt = useRef<number>(0);
 
   const submit = async () => {
     startedAt.current = performance.now();
     if (!callsign.trim() || !password) {
-      onError('请填写 LoTW 用户名（呼号）和密码。');
+      onError(t('onboarding.lotw.missing'));
       return;
     }
     // 校验通过后才登记「重试」：缺字段时重试只会再报同一个错
@@ -246,7 +251,7 @@ function LotwForm({
         totalBytes: 0,
         loadedBytes: 0,
         records: 0,
-        message: note ?? '正在通过无状态节点连接 lotw.arrl.org…',
+        message: note ?? t('onboarding.lotw.connecting'),
         elapsedMs: Math.round(performance.now() - startedAt.current),
       });
     };
@@ -275,9 +280,10 @@ function LotwForm({
             confirmedOnly,
           },
           controller.signal,
+          lang,
         );
         window.clearInterval(connectTimer);
-        const handle = parseNetworkResponse(res, (p) => onProgress(p));
+        const handle = parseNetworkResponse(res, (p) => onProgress(p), undefined, lang);
         parseCancel = handle.cancel;
         if (controller.signal.aborted) handle.cancel();
         return await handle.promise;
@@ -300,8 +306,8 @@ function LotwForm({
         onProgress(null);
         await new Promise((r) => setTimeout(r, 1200));
         if (cancelledByUser) throw new DOMException('aborted', 'AbortError');
-        connecting('上次下载不完整，正在重试…');
-        parsed = await attempt('上次下载不完整，正在重试…');
+        connecting(t('onboarding.lotw.retrying'));
+        parsed = await attempt(t('onboarding.lotw.retrying'));
       }
       setCallsignOverride(callsign.trim().toUpperCase());
       onDone(parsed);
@@ -310,7 +316,7 @@ function LotwForm({
       onProgress(null);
       // 自己取消的不算失败：静默收起即可
       if (err instanceof DOMException && err.name === 'AbortError') {
-        toast('已取消拉取');
+        toast(t('onboarding.cancelled.fetch'));
         return;
       }
       if (err instanceof LotwError) {
@@ -318,11 +324,11 @@ function LotwForm({
         onError(
           err.kind === 'origin'
             ? err.message
-            : `${err.message}\n提示：代理未部署或域名未加入白名单时会出现这个错误，不影响本地导入。`,
+            : `${err.message}\n${t('onboarding.lotw.hint.origin')}`,
         );
       } else if (err instanceof LotwIntegrityError || err instanceof StreamBrokenError) {
         // 自动重试一次后仍然不完整：把原因说清楚，别假装成功
-        onError(`${err.message}\n已自动重试一次。可以再试，或改用本地 .adi 导入。`);      } else {
+        onError(`${err.message}\n${t('onboarding.lotw.hint.retried')}`);      } else {
         onError(err instanceof Error ? err.message : String(err));
       }
     }
@@ -331,41 +337,41 @@ function LotwForm({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="LoTW 用户名 / 呼号">
+        <Field label={t('onboarding.lotw.user')}>
           <input
             type="text"
             value={callsign}
             onChange={(e) => setCallsign(e.target.value.toUpperCase())}
-            placeholder="例如 BH1ABC"
+            placeholder={t('onboarding.lotw.user.ph')}
             autoComplete="username"
-            className="w-full rounded-[12px] border border-black/[0.06] bg-apple-bg px-4 py-3 font-mono text-sm uppercase outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
+            className="w-full rounded-panel border border-black/[0.06] bg-apple-bg px-4 py-3 font-mono text-sm uppercase outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
           />
         </Field>
-        <Field label="起始日期（QSO 与 QSL）">
+        <Field label={t('onboarding.lotw.since')}>
           <input
             type="date"
             value={since}
             onChange={(e) => setSince(e.target.value)}
-            className="w-full rounded-[12px] border border-black/[0.06] bg-apple-bg px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
+            className="w-full rounded-panel border border-black/[0.06] bg-apple-bg px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
           />
         </Field>
       </div>
 
-      <Field label="LoTW 密码（仅在内存透传至 ARRL，不存储）">
+      <Field label={t('onboarding.lotw.password')}>
         <div className="flex gap-2">
           <input
             type={showPw ? 'text' : 'password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="输入 LoTW 密码"
+            placeholder={t('onboarding.lotw.password.ph')}
             autoComplete="current-password"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !busy) void submit();
             }}
-            className="w-full rounded-[12px] border border-black/[0.06] bg-apple-bg px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
+            className="w-full rounded-panel border border-black/[0.06] bg-apple-bg px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
           />
-          <Button variant="tertiary" onClick={() => setShowPw((v) => !v)} aria-label="显示密码">
-            {showPw ? '隐藏' : '显示'}
+          <Button variant="tertiary" onClick={() => setShowPw((v) => !v)} aria-label={t('onboarding.lotw.showPw')}>
+            {showPw ? t('onboarding.lotw.hide') : t('onboarding.lotw.show')}
           </Button>
         </div>
       </Field>
@@ -375,9 +381,9 @@ function LotwForm({
           type="checkbox"
           checked={confirmedOnly}
           onChange={(e) => setConfirmedOnly(e.target.checked)}
-          className="h-4 w-4 rounded-[4px] accent-apple-blue"
+          className="h-4 w-4 rounded-chip accent-apple-blue"
         />
-        仅拉取已确认的 QSL（qso_qsl=yes）
+        {t('onboarding.lotw.confirmedOnly')}
       </label>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -387,10 +393,10 @@ function LotwForm({
           onClick={() => void submit()}
           icon={<Radio size={15} />}
         >
-          拉取并解析日志
+          {t('onboarding.lotw.submit')}
         </Button>
         <span className="text-[11px] text-[#6E6E73] dark:text-[#98989D]">
-          经 <span className="font-mono">worker/</span> 无状态透传，不记录日志
+          {t('onboarding.lotw.via.pre')}<span className="font-mono">worker/</span>{t('onboarding.lotw.via.post')}
         </span>
       </div>
     </div>
@@ -407,6 +413,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function AdifDrop({ onFile, busy }: { onFile: (f: File) => void; busy: boolean }) {
+  const { t } = useI18n();
   const [over, setOver] = useState(false);
   const [picked, setPicked] = useState<File | null>(null);
 
@@ -429,7 +436,7 @@ function AdifDrop({ onFile, busy }: { onFile: (f: File) => void; busy: boolean }
           }
         }}
         className={[
-          'block rounded-[12px] border-2 border-dashed p-8 text-center transition',
+          'block rounded-panel border-2 border-dashed p-8 text-center transition',
           // 解析进行中：整块变成不可点，免得人点开文件选择器又发现选不了
           busy ? 'pointer-events-none cursor-default opacity-60' : 'cursor-pointer',
           over
@@ -438,9 +445,9 @@ function AdifDrop({ onFile, busy }: { onFile: (f: File) => void; busy: boolean }
         ].join(' ')}
       >
         <FileUp size={28} className="mx-auto mb-3 text-[#6E6E73] dark:text-[#98989D]" />
-        <div className="mb-1 text-sm font-semibold">点击选择或拖入 .adi / .adif 文件</div>
+        <div className="mb-1 text-sm font-semibold">{t('onboarding.adif.drop')}</div>
         <div className="text-xs text-[#6E6E73] dark:text-[#98989D]">
-          完全离线解析，支持 LoTW 导出、WSJT-X / Log4OM / N1MM 日志
+          {t('onboarding.adif.support')}
         </div>
         <input
           id="file-adif-input"
@@ -461,7 +468,7 @@ function AdifDrop({ onFile, busy }: { onFile: (f: File) => void; busy: boolean }
       {/* 文件名行在选中后才插进来：给它一段连续的高度，而不是把下面的内容顶一下 */}
       <EaseHeight open={picked !== null}>
         {picked && (
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-[12px] bg-apple-bg px-3 py-2 text-xs dark:bg-white/[0.04]">
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-panel bg-apple-bg px-3 py-2 text-xs dark:bg-white/[0.04]">
             <span className="flex min-w-0 items-center gap-2 font-mono">
               <Check size={13} className="shrink-0 text-emerald-500" />
               <span className="truncate">{picked.name}</span>
@@ -489,6 +496,7 @@ export function ProgressPanel({
   done?: boolean;
 }) {
   // 收尾期间 progress 已经是 null，留一份最后的快照继续显示
+  const { t } = useI18n();
   const lastRef = useRef<ParseProgress | null>(null);
   if (progress) lastRef.current = progress;
   const view = progress ?? lastRef.current;
@@ -541,10 +549,10 @@ export function ProgressPanel({
     if (elapsed < 1000) return null;
     const total = elapsed / ratio;
     const left = Math.max(0, total - elapsed);
-    if (left < 1000) return '不到 1 秒';
-    if (left < 60_000) return `约 ${Math.ceil(left / 1000)} 秒`;
-    return `约 ${Math.ceil(left / 60_000)} 分钟`;
-  }, [view]);
+    if (left < 1000) return t('onboarding.progress.etaLess');
+    if (left < 60_000) return t('onboarding.progress.etaSec', { n: Math.ceil(left / 1000) });
+    return t('onboarding.progress.etaMin', { n: Math.ceil(left / 60_000) });
+  }, [view, t]);
 
   if (!view) return null;
   // 失败时立刻让位给错误信息：留着上一帧「正在解析…」在错误下面转，比不显示更糟
@@ -553,10 +561,10 @@ export function ProgressPanel({
 
   // 阶段命名：整体比例不可知时，至少说清在做哪一步，而不是转一个没有尽头的圈
   const phaseLabel: Record<ParseProgress['phase'], string> = {
-    reading: '连接并下载日志',
-    parsing: '解析与统计',
-    aggregating: '计算网格与年度指标',
-    done: '完成',
+    reading: t('onboarding.progress.reading'),
+    parsing: t('onboarding.progress.parsing'),
+    aggregating: t('onboarding.progress.aggregating'),
+    done: t('onboarding.progress.done'),
   };
 
   // 超过 10s 还没完：告诉人它比平时久，并给出能立刻走通的办法
@@ -566,7 +574,7 @@ export function ProgressPanel({
 
   return (
     <div
-      className="mt-5 space-y-2 rounded-[12px] bg-apple-bg p-4 dark:bg-white/[0.04]"
+      className="mt-5 space-y-2 rounded-panel bg-apple-bg p-4 dark:bg-white/[0.04]"
       role="status"
       aria-live="polite"
       aria-busy={phase !== 'done'}
@@ -579,7 +587,7 @@ export function ProgressPanel({
             <Check size={13} className="text-emerald-500" />
           )}
           {/* 收尾时如果已经是「解析完成」，就别再改字；否则补一句完成 */}
-          <span>{finishing && !view.message.includes('完成') ? '解析完成' : view.message}</span>
+          <span>{finishing && view.message !== t('onboarding.progress.parsed') ? t('onboarding.progress.parsed') : view.message}</span>
         </span>
         <span className="font-mono text-apple-blue">{pctNow === null ? phaseLabel[phase] : `${Math.round(pctNow)}%`}</span>
       </div>
@@ -605,21 +613,21 @@ export function ProgressPanel({
         <span className="min-w-0">
           {waiting && phase !== 'done' ? (
             // 连接阶段没有字节也没有条数：报「0 条 0 B」只会让人以为卡死了
-            `已等待 ${Math.round((view.elapsedMs ?? 0) / 1000)} 秒`
+            t('onboarding.progress.waiting', { n: Math.round((view.elapsedMs ?? 0) / 1000) })
           ) : (
             <>
               {/* 条数上面那行已经说过，这里只说体量与剩余时间，窄屏才不会折成两行 */}
               {fmtBytes(view.loadedBytes)}
               {view.totalBytes ? ` / ${fmtBytes(view.totalBytes)}` : ''}
               {phase !== 'done' && (
- <span className="whitespace-nowrap"> {eta ?? '估算中…'}</span>
+ <span className="whitespace-nowrap"> {eta ?? t('onboarding.progress.estimating')}</span>
               )}
             </>
           )}
         </span>
         {onCancel && phase !== 'done' && (
           <button type="button" className="shrink-0 text-apple-blue underline" onClick={onCancel}>
-            取消
+            {t('common.cancel')}
           </button>
         )}
       </div>
@@ -630,13 +638,14 @@ export function ProgressPanel({
           <span>
             {waiting ? (
               <>
-                lotw.arrl.org 这次响应比较慢。可以先取消，改用本地{' '}
-                <span className="font-mono">.adi</span> 导入，统计结果完全一致。
+                {t('onboarding.progress.slowWaiting.pre')}{' '}
+                <span className="font-mono">.adi</span>
+                {t('onboarding.progress.slowWaiting.post')}
               </>
             ) : (
               <>
-                比平时久一些，大日志会更慢。可以取消后改用本地 <span className="font-mono">.adi</span>{' '}
-                导入，统计结果完全一致。
+                {t('onboarding.progress.slowBody.pre')} <span className="font-mono">.adi</span>
+                {t('onboarding.progress.slowBody.post')}
               </>
             )}
           </span>

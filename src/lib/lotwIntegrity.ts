@@ -14,6 +14,8 @@
  *  - wifi75/Aurora      lotw_download.rs        （EOH + EOF）
  *  - sparrowhe/radio-log pages/api/sync-lotw.ts （EOF）
  */
+import { t } from '../i18n';
+import type { Lang } from '../i18n';
 
 /** 解析过程中采集到的完整性信号 */
 export interface LotwMarkers {
@@ -46,6 +48,8 @@ export interface LotwCheckOptions {
    * 「确实从 LoTW 拉取」时启用。
    */
   requireLotwMarkers: boolean;
+  /** 提示语语言；默认中文，调用方按当前界面语言传入 */
+  lang?: Lang;
 }
 
 /**
@@ -55,12 +59,12 @@ export interface LotwCheckOptions {
  * 再判「有没有收完」，最后判「条数对不对」。这样给出的提示最贴合原因。
  */
 export function checkLotwIntegrity(m: LotwMarkers, opts: LotwCheckOptions): LotwVerdict {
+  const lang = opts.lang ?? 'zh';
   if (!m.sawEoh) {
     return {
       ok: false,
       kind: 'not-adif',
-      message:
-        'ARRL 返回的不是 ADIF 数据（缺少 <EOH>）。通常是账号或密码不正确，也可能是 LoTW 服务暂时不可用。',
+      message: t(lang, 'lotw.error.notAdif'),
     };
   }
 
@@ -69,7 +73,7 @@ export function checkLotwIntegrity(m: LotwMarkers, opts: LotwCheckOptions): Lotw
       return {
         ok: false,
         kind: 'incomplete',
-        message: `下载不完整：文件没有收到结束标记 <APP_LoTW_EOF>（已收到 ${m.records.toLocaleString()} 条）。`,
+        message: t(lang, 'lotw.error.noEof', { n: m.records.toLocaleString() }),
         actual: m.records,
       };
     }
@@ -77,7 +81,10 @@ export function checkLotwIntegrity(m: LotwMarkers, opts: LotwCheckOptions): Lotw
       return {
         ok: false,
         kind: 'incomplete',
-        message: `下载不完整：LoTW 声明 ${m.declaredRecords.toLocaleString()} 条，实际收到 ${m.records.toLocaleString()} 条。`,
+        message: t(lang, 'lotw.error.countMismatch', {
+          expected: m.declaredRecords.toLocaleString(),
+          actual: m.records.toLocaleString(),
+        }),
         expected: m.declaredRecords,
         actual: m.records,
       };
@@ -88,7 +95,7 @@ export function checkLotwIntegrity(m: LotwMarkers, opts: LotwCheckOptions): Lotw
     return {
       ok: false,
       kind: 'truncated',
-      message: '文件在最后一条记录中间结束（记录或标签未收完），请重新获取。',
+      message: t(lang, 'lotw.error.truncated'),
     };
   }
 
@@ -96,13 +103,16 @@ export function checkLotwIntegrity(m: LotwMarkers, opts: LotwCheckOptions): Lotw
 }
 
 /** 传输层错误：字节数少于 Content-Length。 */
-export function checkLength(expected: number, actual: number): LotwVerdict {
+export function checkLength(expected: number, actual: number, lang: Lang = 'zh'): LotwVerdict {
   if (!expected || expected <= 0) return { ok: true };
   if (actual >= expected) return { ok: true };
   return {
     ok: false,
     kind: 'incomplete',
-    message: `下载中断：应收到 ${expected.toLocaleString()} 字节，实际收到 ${actual.toLocaleString()} 字节。`,
+    message: t(lang, 'lotw.error.lengthMismatch', {
+      expected: expected.toLocaleString(),
+      actual: actual.toLocaleString(),
+    }),
     expected,
     actual,
   };

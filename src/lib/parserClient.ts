@@ -12,6 +12,8 @@ import { checkLength, checkLotwIntegrity } from './lotwIntegrity';
 import { LotwIntegrityError, StreamBrokenError } from './lotwError';
 import type { LotwMarkers } from './lotwIntegrity';
 import type { ParseProgress, ParseResult } from './types';
+import { t } from '../i18n';
+import type { Lang } from '../i18n';
 
 export { LotwIntegrityError, StreamBrokenError };
 
@@ -37,7 +39,7 @@ interface Runner {
   cancel: () => void;
 }
 
-function startRunner(onProgress: (p: ParseProgress) => void): Runner {
+function startRunner(onProgress: (p: ParseProgress) => void, lang: Lang = 'zh'): Runner {
   const worker = createWorker();
   let settled = false;
   let rejectFn: ((err: unknown) => void) | null = null;
@@ -65,7 +67,7 @@ function startRunner(onProgress: (p: ParseProgress) => void): Runner {
       } else if (msg.type === 'cancelled') {
         settled = true;
         resolveMarkers(null);
-        reject(new DOMException('解析已取消', 'AbortError'));
+        reject(new DOMException(t(lang, 'parse.cancelled'), 'AbortError'));
         worker.terminate();
       }
     };
@@ -73,7 +75,7 @@ function startRunner(onProgress: (p: ParseProgress) => void): Runner {
       if (settled) return;
       settled = true;
       resolveMarkers(null);
-      reject(new Error(e.message || '解析 Worker 出错'));
+      reject(new Error(e.message || t(lang, 'parse.workerError')));
       worker.terminate();
     };
   });
@@ -94,15 +96,11 @@ function startRunner(onProgress: (p: ParseProgress) => void): Runner {
           settled = true;
           worker.terminate();
           resolveMarkers(null);
-          rejectFn?.(new DOMException('解析已取消', 'AbortError'));
+          rejectFn?.(new DOMException(t(lang, 'parse.cancelled'), 'AbortError'));
         }
       }, 800);
     },
   };
-}
-
-function tz(): number {
-  return -new Date().getTimezoneOffset() / 60;
 }
 
 /** 把完整性判定变成异常，交给调用方决定提示语 */
@@ -115,6 +113,7 @@ function doneProgress(
   total: number,
   records: number,
   startedAt: number,
+  lang: Lang = 'zh',
 ): ParseProgress {
   return {
     phase: 'done',
@@ -122,29 +121,37 @@ function doneProgress(
     totalBytes: total || loaded,
     loadedBytes: loaded,
     records,
-    message: `解析完成：${records.toLocaleString()} 条记录`,
+    message: t(lang, 'parse.done', { n: records.toLocaleString() }),
     elapsedMs: Math.round(performance.now() - startedAt),
   };
 }
 
 /** 解析本地 File：Worker 自己分片读取，主线程零拷贝 */
-export function parseFile(file: File, onProgress: (p: ParseProgress) => void): ParseHandle {
-  const runner = startRunner(onProgress);
-  runner.worker.postMessage({ type: 'parse', file, tzOffsetHours: tz() });
+export function parseFile(
+  file: File,
+  onProgress: (p: ParseProgress) => void,
+  lang: Lang = 'zh',
+): ParseHandle {
+  const runner = startRunner(onProgress, lang);
+  runner.worker.postMessage({ type: 'parse', file, lang });
   return { promise: runner.promise, cancel: runner.cancel };
 }
 
 /** 解析演示样例（同样走 ADIF 解析路径，不做假数据分支） */
-export function parseDemo(url: string, onProgress: (p: ParseProgress) => void): ParseHandle {
-  const runner = startRunner(onProgress);
+export function parseDemo(
+  url: string,
+  onProgress: (p: ParseProgress) => void,
+  lang: Lang = 'zh',
+): ParseHandle {
+  const runner = startRunner(onProgress, lang);
   let aborted = false;
 
   const task = (async () => {
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`演示数据加载失败（${res.status}）`);
+    if (!res.ok) throw new Error(t(lang, 'parse.demoFailed', { status: res.status }));
     const reader = res.body?.getReader();
     const total = Number(res.headers.get('Content-Length') || 0);
-    runner.worker.postMessage({ type: 'parse-stream', name: 'demo.adi', total, tzOffsetHours: tz() });
+    runner.worker.postMessage({ type: 'parse-stream', name: 'demo.adi', total, tzOffsetHours: 8, lang });
     if (!reader) {
       const buf = await res.arrayBuffer();
       runner.worker.postMessage({ type: 'chunk', buffer: buf });
@@ -167,7 +174,7 @@ export function parseDemo(url: string, onProgress: (p: ParseProgress) => void): 
         totalBytes: total,
         loadedBytes: loaded,
         records: 0,
-        message: '正在载入演示日志…',
+        message: t(lang, 'parse.demoLoading'),
         elapsedMs: Math.round(performance.now() - startedAt),
       });
     }
@@ -200,6 +207,7 @@ export function parseNetworkResponse(
   res: Response,
   onProgress: (p: ParseProgress) => void,
   abortSignal?: AbortSignal,
+  lang: Lang = 'zh',
 ): ParseHandle {
   let aborted = false;
   let runner: Runner | null = null;
@@ -213,10 +221,10 @@ export function parseNetworkResponse(
     if (!reader) {
       const buf = await res.arrayBuffer();
       const bytes = new Uint8Array(buf);
-      assertComplete(checkLength(total, bytes.byteLength));
+      assertComplete(checkLength(total, bytes.byteLength, lang));
       const parsed = parseBufferInline(bytes, {
-        tzOffsetHours: tz(),
         requireLotwMarkers: true,
+        lang,
         onProgress: (phase, loaded, records, message) =>
           onProgress({
             phase,
@@ -228,7 +236,7 @@ export function parseNetworkResponse(
             elapsedMs: Math.round(performance.now() - startedAt),
           }),
       });
-      onProgress(doneProgress(bytes.byteLength, total, parsed.result.records, startedAt));
+      onProgress(doneProgress(bytes.byteLength, total, parsed.result.records, startedAt, lang));
       return parsed.result;
     }
 
@@ -250,8 +258,8 @@ export function parseNetworkResponse(
         if (loaded > SMALL_LOG_MAX_BYTES) {
           // 超过「小日志」上限：起 Worker，把已收的分片重放进去
           streaming = true;
-          runner = startRunner(onProgress);
-          runner.worker.postMessage({ type: 'parse-stream', name: 'lotw.adi', total, tzOffsetHours: tz() });
+          runner = startRunner(onProgress, lang);
+          runner.worker.postMessage({ type: 'parse-stream', name: 'lotw.adi', total, lang });
           for (const c of buffered) {
             const copy = c.slice();
             runner.worker.postMessage({ type: 'chunk', buffer: copy.buffer }, [copy.buffer]);
@@ -272,14 +280,14 @@ export function parseNetworkResponse(
           totalBytes: total,
           loadedBytes: loaded,
           records: 0,
-          message: `已下载 ${(loaded / 1048576).toFixed(1)} MB`,
+          message: t(lang, 'parse.downloaded', { mb: (loaded / 1048576).toFixed(1) }),
           elapsedMs: Math.round(performance.now() - startedAt),
         });
       }
     }
 
     // 传输层先查一次：字节数不够就是断了，不必再解析
-    assertComplete(checkLength(total, loaded));
+    assertComplete(checkLength(total, loaded, lang));
 
     if (!streaming) {
       // 小日志：主线程内联解析
@@ -290,8 +298,8 @@ export function parseNetworkResponse(
         off += c.byteLength;
       }
       const parsed = parseBufferInline(merged, {
-        tzOffsetHours: tz(),
         requireLotwMarkers: true,
+        lang,
         onProgress: (phase, bytes, records, message) =>
           onProgress({
             phase,
@@ -303,7 +311,7 @@ export function parseNetworkResponse(
             elapsedMs: Math.round(performance.now() - startedAt),
           }),
       });
-      onProgress(doneProgress(loaded, total, parsed.result.records, startedAt));
+      onProgress(doneProgress(loaded, total, parsed.result.records, startedAt, lang));
       return parsed.result;
     }
 
@@ -312,17 +320,17 @@ export function parseNetworkResponse(
     const result = await runner!.promise;
     const markers = await runner!.markers;
     if (markers) {
-      assertComplete(checkLotwIntegrity(markers, { requireLotwMarkers: true }));
+      assertComplete(checkLotwIntegrity(markers, { requireLotwMarkers: true, lang }));
     }
     return result;
   })();
 
   // 读流过程中的异常：用户取消 → AbortError；其余都是真失败
   const wrapped = promise.catch((err: unknown) => {
-    if (aborted) throw new DOMException('解析已取消', 'AbortError');
+    if (aborted) throw new DOMException(t(lang, 'parse.cancelled'), 'AbortError');
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
     if (err instanceof LotwIntegrityError) throw err;
-    throw new StreamBrokenError(err instanceof Error ? err.message : undefined);
+    throw new StreamBrokenError(err instanceof Error ? err.message : undefined, lang);
   });
 
   return {

@@ -95,7 +95,7 @@
   bottom: 0;
   right: 0;
   width: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-chip);
   background: rgb(var(--scroll-ink) / 0.06);
   opacity: 0;
   transition: opacity 150ms linear;
@@ -112,7 +112,7 @@
   top: 0;
   right: 0;
   width: var(--scroll-thumb-w, 4px);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgb(var(--scroll-ink) / 0.4);
   transition-property: width, background-color, opacity;
   transition-duration: 150ms;
@@ -136,7 +136,7 @@
   bottom: 0;
   right: 0;
   width: 8px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgb(var(--scroll-ink) / 0.06);
 }
 
@@ -165,7 +165,7 @@
   right: 5px;
   height: 3px;
   width: 8px;
-  border-radius: 2px;
+  border-radius: var(--r-chip);
   background: rgb(var(--scroll-ink) / 0.22);
   opacity: 0;
   transition: background-color 120ms linear;
@@ -199,7 +199,7 @@
   width: 330px;
   pointer-events: none;
   padding: 16px;
-  border-radius: 18px;
+  border-radius: var(--r-tile);
   background: #fff;
   border: 1px solid rgb(0 0 0 / 0.06);
   box-shadow:
@@ -251,7 +251,7 @@
   display: inline-block;
   margin-top: 8px;
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   font-size: 11px;
   font-weight: 500;
   color: #6e6e73;

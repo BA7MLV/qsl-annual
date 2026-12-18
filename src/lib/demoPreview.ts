@@ -11,8 +11,8 @@
 export const DEMO_PREVIEW = {
   /** 通联过的 Maidenhead 网格数 */
   grids: 83,
-  /** 有通联的日子 */
-  days: 164,
-  /** 确认过的 DXCC 实体数 */
+  /** 演示日志按 UTC+8 统计的活跃日 */
+  days: 241,
+  /** 已识别的 DXCC 实体数 */
   dxcc: 72,
 };

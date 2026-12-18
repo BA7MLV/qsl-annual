@@ -10,15 +10,17 @@
  */
 
 import type { ParseResult } from './types';
+import { t } from '../i18n';
+import type { Lang } from '../i18n';
 
 const DB_NAME = 'qsl-annual';
 const DB_VERSION = 1;
 const STORE = 'session';
 const KEY = 'last-result';
 /** 缓存结构版本：每年多了 gridPoints，v1 的结果直接作废，不做假补 */
-const PAYLOAD_VERSION = 3;
+const PAYLOAD_VERSION = 4;
 
-function openDb(): Promise<IDBDatabase> {
+function openDb(lang: Lang = 'zh'): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
@@ -26,42 +28,47 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IndexedDB 打开失败'));
-    req.onblocked = () => reject(new Error('IndexedDB 被其他标签页占用'));
+    req.onerror = () => reject(req.error ?? new Error(t(lang, 'cache.error.open')));
+    req.onblocked = () => reject(new Error(t(lang, 'cache.error.blocked')));
   });
 }
 
-function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return openDb().then(
+function tx<T>(
+  mode: IDBTransactionMode,
+  fn: (store: IDBObjectStore) => IDBRequest<T>,
+  lang: Lang = 'zh',
+): Promise<T> {
+  return openDb(lang).then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const t = db.transaction(STORE, mode);
-        const req = fn(t.objectStore(STORE));
+        const t_ = db.transaction(STORE, mode);
+        const req = fn(t_.objectStore(STORE));
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error ?? new Error('IndexedDB 操作失败'));
-        t.oncomplete = () => db.close();
-        t.onabort = () => db.close();
+        req.onerror = () => reject(req.error ?? new Error(t(lang, 'cache.error.op')));
+        t_.oncomplete = () => db.close();
+        t_.onabort = () => db.close();
       }),
   );
 }
 
 /** 缓存最近一次分析结果（不含原始 ADIF） */
-export async function saveResult(result: ParseResult): Promise<void> {
+export async function saveResult(result: ParseResult, lang: Lang = 'zh'): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
   const payload = {
     version: PAYLOAD_VERSION,
     savedAt: Date.now(),
     result,
   };
-  await tx('readwrite', (store) => store.put(payload, KEY));
+  await tx('readwrite', (store) => store.put(payload, KEY), lang);
 }
 
 /** 读取缓存结果；没有或已损坏时返回 null */
-export async function loadResult(): Promise<ParseResult | null> {
+export async function loadResult(lang: Lang = 'zh'): Promise<ParseResult | null> {
   if (typeof indexedDB === 'undefined') return null;
   try {
     const payload = await tx<{ version: number; result: ParseResult } | undefined>('readonly', (store) =>
       store.get(KEY) as IDBRequest<{ version: number; result: ParseResult } | undefined>,
+      lang,
     );
     if (!payload || payload.version !== PAYLOAD_VERSION) return null;
     const r = payload.result;
@@ -75,10 +82,10 @@ export async function loadResult(): Promise<ParseResult | null> {
 }
 
 /** 清空本应用的结果缓存 */
-export async function clearResult(): Promise<void> {
+export async function clearResult(lang: Lang = 'zh'): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
   try {
-    await tx('readwrite', (store) => store.delete(KEY));
+    await tx('readwrite', (store) => store.delete(KEY), lang);
   } catch {
     /* 忽略：清不掉也不影响使用 */
   }

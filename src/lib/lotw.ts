@@ -4,6 +4,8 @@
  *  - LoTW → 经无状态 Worker 代理，响应体按块喂给解析 Worker（不整份进内存）
  *  - 演示数据 → 内置样例文件，走完全相同的解析路径
  */
+import { t } from '../i18n';
+import type { Lang } from '../i18n';
 
 export interface LotwCredentials {
   login: string;
@@ -37,6 +39,15 @@ export function lotwEndpoint(): string {
   return '/lotw';
 }
 
+// Convert local midnight once, including the offset on the selected date.
+// Use extra so already-deployed proxies forward the same query without upload filters.
+export function reportOptions(since?: string) {
+  const detail = { qso_qsldetail: 'yes', qso_mydetail: 'yes' };
+  if (!since) return detail;
+  const utc = new Date(since + 'T00:00:00').toISOString();
+  return { ...detail, qso_startdate: utc.slice(0, 10), qso_starttime: utc.slice(11, 19) };
+}
+
 /**
  * 拉取 LoTW ADIF。返回流式 Response，交给解析 Worker 逐块消费。
  * 不做整份文本累积，万级 QSO 也只占一个 chunk 的内存。
@@ -44,6 +55,7 @@ export function lotwEndpoint(): string {
 export async function fetchLotwAdif(
   cred: LotwCredentials,
   signal?: AbortSignal,
+  lang: Lang = 'zh',
 ): Promise<Response> {
   const endpoint = lotwEndpoint();
   const res = await fetch(endpoint, {
@@ -52,7 +64,7 @@ export async function fetchLotwAdif(
     body: JSON.stringify({
       login: cred.login.trim().toUpperCase(),
       password: cred.password,
-      since: cred.since,
+      extra: reportOptions(cred.since),
       confirmedOnly: cred.confirmedOnly,
     }),
     signal,
@@ -72,10 +84,10 @@ export async function fetchLotwAdif(
     }
     const hint =
       kind === 'origin'
-        ? '代理拒绝了当前来源，请把本站域名加入 Worker 的 ALLOWED_ORIGINS。'
+        ? t(lang, 'lotw.error.origin')
         : kind === 'network'
-          ? '无法连接 lotw.arrl.org，请稍后重试，或改用本地 .adi 导入。'
-          : '拉取失败，请检查账号密码，或改用本地 .adi 导入。';
+          ? t(lang, 'lotw.error.unreachable')
+          : t(lang, 'lotw.error.failed');
     throw new LotwError(`${hint}${detail ? `（${detail}）` : ''}`, kind);
   }
 

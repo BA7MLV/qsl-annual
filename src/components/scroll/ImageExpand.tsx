@@ -9,6 +9,7 @@ import {
   useScrollProgress,
   useViewport,
 } from '../../hooks/useScrollScene';
+import { useI18n } from '../../i18n';
 
 /**
  * 图片展开：一张强图，把下一章打开（放在年度总览的最上面）。
@@ -52,6 +53,7 @@ export function ImageExpand({
 }) {
   const mode = useSceneMode('pin');
   const { h } = useViewport();
+  const { t } = useI18n();
   const sectionRef = useRef<HTMLElement | null>(null);
   const pinned = mode === 'pinned';
 
@@ -113,7 +115,7 @@ export function ImageExpand({
           {/* 普通版式：一张通栏图，不做景深 */}
           <img
             src={ART}
-            alt="黄昏的山脊上，一支八木天线指向刚升起的太阳"
+            alt={t('a11y.art.ridge')}
             className="-mx-4 mt-6 block w-[calc(100%+2rem)] max-w-none object-cover sm:-mx-6 sm:w-[calc(100%+3rem)]"
             style={{ aspectRatio: '3 / 2' }}
           />

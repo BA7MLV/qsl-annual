@@ -29,7 +29,7 @@ function arcView(a: LatLon, b: LatLon): LatLon {
 export function spaceSteps(stats: YearStats) {
   const satellite = stats.satellites.count > 0 ? 5 : -1;
   const moon = (stats.emeCount ?? 0) > 0 ? (satellite > 0 ? 6 : 5) : -1;
-  return { satellite, moon, last: Math.max(4, satellite, moon) + 1 };
+  return { satellite, moon, last: Math.max(4, satellite, moon) + (stats.buddy ? 2 : 1) };
 }
 
 export function journeyFrames(stats: YearStats, dark: boolean) {

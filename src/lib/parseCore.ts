@@ -11,6 +11,8 @@ import { checkLotwIntegrity } from './lotwIntegrity';
 import { LotwIntegrityError } from './lotwError';
 import type { LotwMarkers } from './lotwIntegrity';
 import type { ParseProgress, ParseResult } from './types';
+import { t } from '../i18n';
+import type { Lang } from '../i18n';
 
 /** 判定「小日志」的两条线，二者都满足才走主线程 */
 export const SMALL_LOG_MAX_RECORDS = 500;
@@ -20,6 +22,8 @@ export interface CollectorOptions {
   tzOffsetHours?: number;
   /** 解析过程中回调进度；不给则静默 */
   onProgress?: (phase: ParseProgress['phase'], loaded: number, records: number, message: string) => void;
+  /** 进度与错误文案的语言；默认中文（Worker 旧消息不带 lang 时也能用） */
+  lang?: Lang;
 }
 
 export class QsoCollector {
@@ -44,7 +48,12 @@ export class QsoCollector {
         this.engine.add(rec);
       },
       onProgress: (count, bytes) =>
-        this.opts.onProgress?.('parsing', bytes, count, `已解析 ${count.toLocaleString()} 条 QSO`),
+        this.opts.onProgress?.(
+          'parsing',
+          bytes,
+          count,
+          t(this.opts.lang ?? 'zh', 'parse.parsed', { n: count.toLocaleString() }),
+        ),
     });
   }
 
@@ -56,7 +65,10 @@ export class QsoCollector {
       'parsing',
       this.loaded,
       this.parser.records,
-      `已读取 ${(this.loaded / 1048576).toFixed(1)} MB ${this.parser.records.toLocaleString()} 条`,
+      t(this.opts.lang ?? 'zh', 'parse.reading', {
+        mb: (this.loaded / 1048576).toFixed(1),
+        n: this.parser.records.toLocaleString(),
+      }),
     );
   }
 
@@ -67,11 +79,16 @@ export class QsoCollector {
    */
   finish(totalBytes: number, elapsedMs: number): ParseResult {
     this.parser.finish();
-    this.opts.onProgress?.('aggregating', totalBytes, this.parser.records, '正在计算网格距离与年度统计…');
+    this.opts.onProgress?.(
+      'aggregating',
+      totalBytes,
+      this.parser.records,
+      t(this.opts.lang ?? 'zh', 'parse.aggregating'),
+    );
     this.engine.finalizeGrids();
     const years = this.engine.results();
     if (years.length === 0) {
-      throw new Error('没有解析到有效的 ADIF 记录，请确认文件来自 LoTW / WSJT-X / Log4OM 等标准导出。');
+      throw new Error(t(this.opts.lang ?? 'zh', 'parse.noRecords'));
     }
     return {
       years,
@@ -96,16 +113,17 @@ export class QsoCollector {
     elapsedMs: number,
     opts: { requireLotwMarkers: boolean },
   ): { result: ParseResult; markers: LotwMarkers } {
+    const lang = this.opts.lang ?? 'zh';
     this.parser.finish();
-    this.opts.onProgress?.('aggregating', totalBytes, this.parser.records, '正在计算网格距离与年度统计…');
+    this.opts.onProgress?.('aggregating', totalBytes, this.parser.records, t(lang, 'parse.aggregating'));
     const markers = this.markers();
-    const verdict = checkLotwIntegrity(markers, opts);
+    const verdict = checkLotwIntegrity(markers, { requireLotwMarkers: opts.requireLotwMarkers, lang });
     if (!verdict.ok) throw new LotwIntegrityError(verdict.message, verdict.kind);
 
     this.engine.finalizeGrids();
     const years = this.engine.results();
     if (years.length === 0) {
-      throw new Error('没有解析到有效的 ADIF 记录，请确认文件来自 LoTW / WSJT-X / Log4OM 等标准导出。');
+      throw new Error(t(lang, 'parse.noRecords'));
     }
     return {
       result: {
@@ -145,6 +163,8 @@ export function parseBufferInline(
     onProgress?: CollectorOptions['onProgress'];
     /** 是否要求 LoTW 专有标记（<APP_LoTW_EOF>、APP_LOTW_NUMREC）。默认不要求。 */
     requireLotwMarkers?: boolean;
+    /** 进度与错误文案的语言；默认中文 */
+    lang?: Lang;
   } = {},
 ): { result: ParseResult; markers: LotwMarkers } {
   const started = performance.now();

@@ -243,17 +243,17 @@ export function stackK(p: number, n: number, i: number): number {
   return Math.max(0, Math.min(Math.max(0, n - 1 - i), p * (n - 1) - i));
 }
 
-/** 牌堆：t = clamp(p·(n−1) − i, 0, 1)，第 i 张被甩出的进度 */
+/** 牌堆：t = clamp(p×(n−1) − i, 0, 1)，第 i 张被甩出的进度 */
 export function deckT(p: number, n: number, i: number): number {
   return Math.min(1, Math.max(0, p * (n - 1) - i));
 }
 
-/** 牌堆：k = clamp(p·(n−1) − i, 0, 3)，这张牌在桌上往下排第几格 */
+/** 牌堆：k = clamp(p×(n−1) − i, 0, 3)，这张牌在桌上往下排第几格 */
 export function deckK(p: number, n: number, i: number): number {
   return Math.min(3, Math.max(0, p * (n - 1) - i));
 }
 
-/** 封面流：a = clamp(p·(n−1), 0, n−1)，相邻两格之间 smoothstep */
+/** 封面流：a = clamp(p×(n−1), 0, n−1)，相邻两格之间 smoothstep */
 export function flowA(p: number, n: number): number {
   const r = Math.min(n - 1, Math.max(0, p * (n - 1)));
   const base = Math.floor(r);

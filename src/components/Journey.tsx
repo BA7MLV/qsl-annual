@@ -7,8 +7,11 @@ import { useDark } from '../hooks/useDark';
 import { useApp } from '../store';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { dateCn, fmtNumber } from '../lib/format';
+import { asciiEarth } from '../lib/asciiEarth';
+import { BuddyCard } from './BuddyCard';
+import { useI18n, t, type Vars } from '../i18n';
+import type { Lang } from '../i18n';
 import { ease, journeyFrames, spaceSteps } from '../lib/journey';
-import { fireHalo } from '../lib/halo';
 import type { BadgeSet, YearStats } from '../lib/types';
 import { StationMark } from './RadioIntro';
 
@@ -122,18 +125,17 @@ export function Journey() {
   const plain = useMediaQuery('(prefers-reduced-motion: reduce), (max-height: 559px), (max-width: 350px)');
   const { root, host, current, go, fallback } = useFlight(stats, plain);
   if (!stats || !badges) return null;
-  const finish = () => {
-    if (!plain) fireHalo();
-    setView('summary');
-  };
+  const finish = () => setView('summary');
   return <FlightStage {...{ stats, badges, plain, root, host, current, go, finish, fallback }} />;
 }
 
 // 交互回顾与分享视频使用同一棵组件树。导出时在横屏视口中排版，隐藏交互控件。
-export function FlightStage({ stats, badges, plain = false, root, host, current = 0, go, finish, fallback }: {
+export function FlightStage({ stats, badges, plain = false, lang: forcedLang, root, host, current = 0, go, finish, fallback }: {
   stats: YearStats;
   badges: BadgeSet;
   plain?: boolean;
+  /** 分享视频由 lib/reel/render 传入当前语言；交互回顾不传，跟随 store */
+  lang?: Lang;
   root?: React.Ref<HTMLElement>;
   host?: React.Ref<HTMLDivElement>;
   current?: number;
@@ -141,76 +143,99 @@ export function FlightStage({ stats, badges, plain = false, root, host, current 
   finish?: () => void;
   fallback?: boolean;
 }) {
+  // 分享视频在 store 之外渲染 FlightStage，此时用传入的语言；交互回顾不传时跟随 store / useI18n
+  const { lang: hookLang } = useI18n();
+  const lang = forcedLang ?? hookLang;
+  const tr = (key: string, vars?: Vars) => t(lang, key, vars);
+  const { buddy } = stats;
   const { odx, grids, bands, peak, night, satellites, emeCount } = stats;
   const topSat = satellites.byName?.[0];
-  const chapters = [
+  const chapters: Array<{
+    id: string;
+    label: string;
+    title: string;
+    value: string;
+    unit: string;
+    text: React.ReactNode;
+    detail: React.ReactNode;
+    /** 静态排版（减少动态效果）时卫星 / 月球的插图位置；与 label 的界面语言无关 */
+    space?: 'sat' | 'eme';
+  }> = [
     {
-      label: '通联', title: '这一年，你完成了', value: fmtNumber(stats.qsoTotal), unit: '次通联',
-      text: <>{dateCn(peak.date)} 最忙碌。仅这一天，你就完成了 {fmtNumber(peak.count)} 次通联。</>,
-      detail: <>{fmtNumber(stats.qslTotal)} QSL　/　确认率 {stats.qslRate.toFixed(1)}%</>,
+      id: 'qso', label: tr('journey.chapter.qso.label'), title: tr('journey.chapter.qso.title'), value: fmtNumber(stats.qsoTotal), unit: tr('journey.chapter.qso.unit'),
+      text: <>{tr('journey.chapter.qso.text.pre', { date: dateCn(peak.date, lang) })}{fmtNumber(peak.count)}{tr('journey.chapter.qso.text.post')}</>,
+      detail: <>{fmtNumber(stats.qslTotal)} QSL　/　{tr('journey.chapter.qso.rate', { rate: stats.qslRate.toFixed(1) })}</>,
     },
     {
-      label: '节奏', title: '这一年，电台响了', value: fmtNumber(stats.activeDays), unit: '天',
-      text: <>本地时间 {String(night.peakHour).padStart(2, '0')}:00 到 {String(night.peakHour).padStart(2, '0')}:59 最活跃，共 {fmtNumber(night.peakHourCount)} 次。</>,
-      detail: <>深夜通联占 {night.share.toFixed(1)}%</>,
+      id: 'rhythm', label: tr('journey.chapter.rhythm.label'), title: tr('journey.chapter.rhythm.title'), value: fmtNumber(stats.activeDays), unit: tr('journey.chapter.rhythm.unit'),
+      text: <>{tr('journey.chapter.rhythm.text', { hour: String(night.peakHour).padStart(2, '0'), count: fmtNumber(night.peakHourCount) })}</>,
+      detail: <>{tr('journey.chapter.rhythm.detail', { pct: night.share.toFixed(1) })}</>,
     },
     {
-      label: '频段', title: '最常用的波段', value: bands[0]?.band ?? '—', unit: '',
-      text: <>你在这个波段通联了 {fmtNumber(bands[0]?.qso)} 次，占全年的 {bands[0]?.share.toFixed(1) ?? 0}%。</>,
+      id: 'band', label: tr('journey.chapter.band.label'), title: tr('journey.chapter.band.title'), value: bands[0]?.band ?? '—', unit: '',
+      text: <>{tr('journey.chapter.band.text', { n: fmtNumber(bands[0]?.qso), pct: bands[0]?.share.toFixed(1) ?? 0 })}</>,
       detail: <div className="band-key">{bands.slice(0, 3).map(b => <span key={b.band}>{b.band}</span>)}</div>,
     },
     grids.count ? {
-      label: '足迹', title: '你的电波抵达了', value: fmtNumber(grids.count), unit: '个网格',
-      text: <>共联络了 {stats.dxccCount} 个 DXCC 实体{stats.continents.length > 0 && '，分布在 ' + stats.continents.length + ' 个大洲'}。</>,
-      detail: stats.myGrid ? <>主网格 {stats.myGrid}</> : 'Maidenhead 网格',
+      id: 'grid', label: tr('journey.chapter.grid.label'), title: tr('journey.chapter.grid.title'), value: fmtNumber(grids.count), unit: tr('journey.chapter.grid.unit'),
+      text: stats.continents.length > 0
+        ? <>{tr('journey.chapter.grid.text', { dxcc: stats.dxccCount, continents: stats.continents.length })}</>
+        : <>{tr('journey.chapter.grid.textNoCont', { dxcc: stats.dxccCount })}</>,
+      detail: stats.myGrid ? <>{tr('journey.chapter.grid.detail', { grid: stats.myGrid })}</> : tr('journey.chapter.grid.noGrid'),
     } : {
-      label: '足迹', title: '你的电波抵达了', value: fmtNumber(stats.dxccCount), unit: '个 DXCC 实体',
-      text: <>其中 {stats.dxccConfirmed} 个实体已有确认。</>, detail: '日志中没有对方网格。',
+      id: 'grid', label: tr('journey.chapter.grid.label'), title: tr('journey.chapter.dxcc.title'), value: fmtNumber(stats.dxccCount), unit: tr('journey.chapter.dxcc.unit'),
+      text: <>{tr('journey.chapter.dxcc.text', { n: stats.dxccConfirmed })}</>, detail: tr('journey.chapter.dxcc.detail'),
     },
     odx ? {
-      label: '最远', title: '最远的一次通联', value: fmtNumber(odx.distanceKm), unit: 'km',
-      text: <>{dateCn(odx.date)}，你在 {odx.band} 波段用 {odx.mode} 联络到了 {odx.call}。</>,
+      id: 'odx', label: tr('journey.chapter.odx.label'), title: tr('journey.chapter.odx.title'), value: fmtNumber(odx.distanceKm), unit: tr('journey.chapter.odx.unit'),
+      text: <>{tr('journey.chapter.odx.text', { date: dateCn(odx.date, lang), band: odx.band, mode: odx.mode, call: odx.call })}</>,
       detail: <>{odx.myGrid}　→　{odx.grid}</>,
     } : {
-      label: '确认', title: '收到了来自远方的', value: fmtNumber(stats.qslTotal), unit: '次确认',
-      text: <>全年确认率 {stats.qslRate.toFixed(1)}%。</>,
-      detail: '缺少成对网格，无法计算最远距离。',
+      id: 'qsl', label: tr('journey.chapter.qsl.label'), title: tr('journey.chapter.qsl.title'), value: fmtNumber(stats.qslTotal), unit: tr('journey.chapter.qsl.unit'),
+      text: <>{tr('journey.chapter.qsl.text', { rate: stats.qslRate.toFixed(1) })}</>,
+      detail: tr('journey.chapter.odx.missing'),
     },
     ...(satellites.count ? [{
-      label: '卫星', title: '通过卫星完成了', value: fmtNumber(satellites.count), unit: '次通联',
-      text: topSat ? <>其中 {fmtNumber(topSat.count)} 次通过 {topSat.name} 完成。</> : '你把电波送上了地球轨道。',
-      detail: satellites.names.length ? <>日志中共出现 {satellites.names.length} 颗卫星</> : '日志未注明卫星名称',
+      id: 'sat', space: 'sat' as const, label: tr('journey.chapter.sat.label'), title: tr('journey.chapter.sat.title'), value: fmtNumber(satellites.count), unit: tr('journey.chapter.sat.unit'),
+      text: topSat ? <>{tr('journey.chapter.sat.text', { n: fmtNumber(topSat.count), sat: topSat.name })}</> : tr('journey.chapter.sat.textGeneric'),
+      detail: satellites.names.length ? <>{tr('journey.chapter.sat.detail', { n: satellites.names.length })}</> : tr('journey.chapter.sat.noDetail'),
     }] : []),
     ...(emeCount ? [{
-      label: '月球', title: '借月球反射，完成了', value: fmtNumber(emeCount), unit: '次通联',
-      text: <>占全年通联的 {(emeCount / Math.max(stats.qsoTotal, 1) * 100).toFixed(1)}%。电波要在月面打个来回，耗时约 2.5 秒。</>,
-      detail: '月球反射通联 · EME · 又称“月面反射”',
+      id: 'eme', space: 'eme' as const, label: tr('journey.chapter.eme.label'), title: tr('journey.chapter.eme.title'), value: fmtNumber(emeCount), unit: tr('journey.chapter.eme.unit'),
+      text: <>{tr('journey.chapter.eme.text', { pct: (emeCount / Math.max(stats.qsoTotal, 1) * 100).toFixed(1) })}</>,
+      detail: tr('journey.chapter.eme.detail'),
+    }] : []),
+    ...(buddy ? [{
+      id: 'buddy', label: tr('journey.chapter.buddy.label'), title: tr('journey.chapter.buddy.title'),
+      value: buddy.call, unit: '',
+      text: tr('journey.chapter.buddy.text', { days: buddy.days, n: fmtNumber(buddy.count) }),
+      detail: null,
     }] : []),
     {
-      label: '称号', title: '你的年度称号', value: badges.main.title, unit: '',
+      id: 'badge', label: tr('journey.chapter.badge.label'), title: tr('journey.chapter.badge.title'), value: badges.main.title, unit: '',
       text: badges.main.detail, detail: null,
     },
   ];
   const last = chapters.length - 1;
   return (
-    <section ref={root} style={{ height: plain ? 'auto' : (100 + last * 80) + 'svh' }} className={plain ? 'flight plain' : 'flight'} aria-label="年度电波回顾">
+    <section ref={root} style={{ height: plain ? 'auto' : (100 + last * 80) + 'svh' }} className={plain ? 'flight plain' : 'flight'} aria-label={tr('journey.aria')}>
       <div className="flight-stage night-sky">
         <header>
           <StationMark label={<>
             <span>{stats.callsign && stats.callsign + ' '}{stats.year}</span>
-            <span className="station-suffix"> 年度电波回顾</span>
+            <span className="station-suffix"> {tr('journey.suffix')}</span>
           </>} />
-          <button type="button" id="skip-story" onClick={finish}>直接看年度总览 <ArrowRight size={15} /></button>
+          <button type="button" id="skip-story" onClick={finish}>{tr('journey.skip')} <ArrowRight size={15} /></button>
         </header>
         <div className="flight-body">
           <div className="flight-visual" aria-hidden="true">
             {!plain && <Dial stats={stats} />}
             <div className="flight-earth" ref={host} />
             {!fallback && (plain || current === last) && badges.all.some(b => b.id === 'coo') && <CooBird />}
-            {fallback && <div className="flight-fallback">
-              <span>{stats.callsign || stats.year}</span>
-            </div>}
-            {fallback && <p className="globe-unavailable">地球视图不可用，通联统计仍可查看</p>}
+            {fallback && (chapters[current]?.id === 'buddy'
+              ? <pre className="buddy-earth">{asciiEarth.join('\n')}</pre>
+              : <div className="flight-fallback"><span>{stats.callsign || stats.year}</span></div>)}
+            {fallback && <p className="globe-unavailable">{tr('journey.globeUnavailable')}</p>}
             {!plain && satellites.count > 0 && <div className="sat-orbit"><SatelliteArt /></div>}
             {!plain && !!emeCount && <>
               <svg className="lunar-path" viewBox="0 0 400 400" fill="none">
@@ -220,28 +245,31 @@ export function FlightStage({ stats, badges, plain = false, root, host, current 
             </>}
           </div>
           <div className="flight-copy">
-            <h1 className="sr-only">{stats.callsign && <b>{stats.callsign}</b>} {stats.year} 年度电波回顾</h1>
+            <h1 className="sr-only">{stats.callsign && <b>{stats.callsign}</b>} {stats.year} {tr('journey.suffix')}</h1>
             <div className="flight-stack">
               {chapters.map((chapter, i) => (
-                <article className="flight-chapter" key={chapter.label} aria-hidden={!plain && i !== current}>
-                  {plain && chapter.label === '卫星' && <div className="plain-space" aria-hidden="true"><SatelliteArt /></div>}
-                  {plain && chapter.label === '月球' && <div className="plain-space" aria-hidden="true"><MoonArt /></div>}
+                <article className="flight-chapter" key={chapter.id} aria-hidden={!plain && i !== current}>
+                  {plain && chapter.space === 'sat' && <div className="plain-space" aria-hidden="true"><SatelliteArt /></div>}
+                  {plain && chapter.space === 'eme' && <div className="plain-space" aria-hidden="true"><MoonArt /></div>}
                   <h2>{chapter.title}</h2>
                   <div className="flight-metric">
-                    <strong className="flight-value">{chapter.value}</strong>
+                    <strong className="flight-value" style={chapter.id === 'buddy' ? { fontSize: `min(${Math.min(7, 54 / chapter.value.length)}vw, 11svh, 112px)` } : undefined}>{chapter.value}</strong>
                     {chapter.unit && <span>{chapter.unit}</span>}
                   </div>
                   <p>{chapter.text}</p>
                   {chapter.detail && <div className="flight-detail">{chapter.detail}</div>}
+                  {finish && chapter.id === 'buddy' && (plain || current === i) && (
+                    <BuddyCard stats={stats} lang={lang} />
+                  )}
                   {i === last && <button type="button" className="flight-finish" tabIndex={plain || current === last ? 0 : -1} onClick={finish}>
-                    查看年度总览 <ArrowRight size={17} />
+                    {tr('journey.next.summary')} <ArrowRight size={17} />
                   </button>}
                 </article>
               ))}
             </div>
           </div>
         </div>
-        {!plain && <nav aria-label="回顾章节">
+        {!plain && <nav aria-label={tr('journey.nav')}>
           <div className="flight-links">
             {chapters.map((chapter, i) => (
               <button key={i} type="button" aria-label={chapter.label} title={chapter.label} aria-current={current === i ? 'step' : undefined} onClick={() => go?.(i)}>
@@ -251,7 +279,7 @@ export function FlightStage({ stats, badges, plain = false, root, host, current 
           </div>
 
           <button type="button" className="flight-next" onClick={() => current === last ? finish?.() : go?.(current + 1)}>
-            {current === last ? <>年度总览 <ArrowRight size={16}/></> : <>向下滑动 <ArrowDown size={16}/></>}
+            {current === last ? <>{tr('journey.next.summary')} <ArrowRight size={16}/></> : <>{tr('journey.next.scroll')} <ArrowDown size={16}/></>}
           </button>
         </nav>}
       </div>

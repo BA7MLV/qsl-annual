@@ -5,10 +5,12 @@ import { duration, stationName } from '../lib/reel/story';
 import { createRenderer } from '../lib/reel/render';
 import { record } from '../lib/reel/record';
 import { Button } from './Button';
+import { useI18n } from '../i18n';
 
 type Props = { stats: YearStats; badges: BadgeSet; close: () => void };
 
 export default function VideoShare({ stats, badges, close }: Props) {
+  const { lang, t } = useI18n();
   const [dark] = useState(() => document.documentElement.classList.contains('dark'));
   const dialog = useRef<HTMLDialogElement>(null);
   const surface = useRef<HTMLCanvasElement>(null);
@@ -25,7 +27,7 @@ export default function VideoShare({ stats, badges, close }: Props) {
     const panel = dialog.current!;
     panel.showModal();
     const controller = new AbortController();
-    createRenderer(surface.current!, stats, badges, dark, controller.signal)
+    createRenderer(surface.current!, stats, badges, dark, controller.signal, lang)
       .then((render) => {
         if (controller.signal.aborted) return;
         draw.current = render;
@@ -33,14 +35,14 @@ export default function VideoShare({ stats, badges, close }: Props) {
       })
       .catch((e) => {
         if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : '视频素材加载失败，请关闭后重试。');
+          setError(e instanceof Error ? e.message : t('video.errorAssets'));
       });
     return () => {
       controller.abort();
       active.current?.abort();
       panel.close();
     };
-  }, [stats, badges, dark]);
+  }, [stats, badges, dark, t]);
   useEffect(
     () => () => {
       if (result) URL.revokeObjectURL(result.url);
@@ -67,12 +69,13 @@ export default function VideoShare({ stats, badges, close }: Props) {
         music,
         controller.signal,
         setPercent,
+        lang,
       );
       if (!controller.signal.aborted) setResult({ file, url: URL.createObjectURL(file) });
     } catch (e) {
       if (!controller.signal.aborted) {
         draw.current?.(0);
-        setError(e instanceof Error ? e.message : '生成失败，请重试。');
+        setError(e instanceof Error ? e.message : t('video.errorGenerate'));
       }
     } finally {
       if (!controller.signal.aborted) setPercent(null);
@@ -88,21 +91,21 @@ export default function VideoShare({ stats, badges, close }: Props) {
   async function share() {
     if (!result) return;
     setError('');
-    const data = { files: [result.file], title: station + ' · ' + stats.year + ' 年度电波回顾' };
+    const data = { files: [result.file], title: t('video.title', { station, year: stats.year }) };
     try {
       if (!navigator.share || (navigator.canShare && !navigator.canShare(data))) {
         save();
-        setError('此浏览器不支持直接分享，视频已开始下载。');
+        setError(t('video.unsupported'));
       } else await navigator.share(data);
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setError('无法直接分享，请下载后发送。');
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(t('video.shareFail'));
     }
   }
   return (
     <dialog
       ref={dialog}
-      aria-label="生成分享视频"
-      className="m-auto max-h-[92dvh] w-[min(92vw,760px)] overflow-y-auto rounded-3xl bg-white p-4 text-inherit shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:bg-[#1c1c1e] sm:p-5"
+      aria-label={t('video.aria.share')}
+      className="m-auto max-h-[92dvh] w-[min(92vw,760px)] overflow-y-auto rounded-card bg-white p-5 text-inherit shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:bg-[#1c1c1e]"
       onCancel={close}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
@@ -111,13 +114,13 @@ export default function VideoShare({ stats, badges, close }: Props) {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-semibold">分享视频</h2>
-            <p className="mt-0.5 text-xs opacity-65">16∶9 横屏 · {duration} 秒 · 仅在本机生成</p>
+            <h2 className="text-lg font-semibold">{t('video.heading')}</h2>
+            <p className="mt-0.5 text-xs opacity-65">{t('video.sub', { duration })}</p>
           </div>
           <Button
             className="btn-icon"
             variant="ghost"
-            aria-label="关闭分享视频"
+            aria-label={t('video.aria.close')}
             icon={<X size={18} />}
             onClick={close}
           />
@@ -126,8 +129,8 @@ export default function VideoShare({ stats, badges, close }: Props) {
           ref={surface}
           width={1920}
           height={1080}
-          className={(result ? 'hidden ' : 'block ') + 'aspect-video w-full rounded-xl bg-[#030815]'}
-          aria-label="年度电波回顾视频预览"
+          className={(result ? 'hidden ' : 'block ') + 'aspect-video w-full rounded-panel bg-[#030815]'}
+          aria-label={t('video.aria.preview')}
         />
         {result && (
           <video
@@ -135,28 +138,28 @@ export default function VideoShare({ stats, badges, close }: Props) {
             controls
             playsInline
             preload="auto"
-            className="block aspect-video w-full rounded-xl bg-black"
-            aria-label="播放分享视频"
+            className="block aspect-video w-full rounded-panel bg-black"
+            aria-label={t('video.aria.play')}
           />
         )}
         {busy ? (
           <div role="status" className="space-y-2 text-sm">
             <div className="flex items-center justify-between">
-              <span>正在生成，请保持页面在前台</span>
+              <span>{t('video.generating')}</span>
               <span>{percent}%</span>
             </div>
             <progress className="block h-1.5 w-full" value={percent} max={100} />
           </div>
         ) : result ? (
           <p className="text-sm opacity-70">
-            {result.file.type === 'video/mp4' ? 'MP4' : 'WebM'} · {(result.file.size / 1048576).toFixed(1)} MB
-            · {music ? '含配乐《频率上见》' : '无配乐'}
+            {result.file.type === 'video/mp4' ? 'MP4' : 'WebM'}, {(result.file.size / 1048576).toFixed(1)} MB
+            , {music ? t('video.withMusic') : t('video.noMusic')}
           </p>
         ) : (
           <div className="space-y-2">
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <Music2 size={16} />
-              配乐《频率上见》
+              {t('video.music')}
               <input
                 className="ml-auto h-4 w-4"
                 type="checkbox"
@@ -165,8 +168,11 @@ export default function VideoShare({ stats, badges, close }: Props) {
               />
             </label>
             <p className="text-xs leading-5 opacity-65">
-              视频会显示呼号和年度统计{stats.odx ? '，包括最远通联的双方网格和对方呼号' : ''}。生成后可预览
-              {music ? '并试听' : ''}。
+              {t('video.note', {
+                buddy: stats.buddy ? t('video.note.buddy') : '',
+                odx: stats.odx ? t('video.note.odx') : '',
+                music: music ? t('video.note.preview') : '',
+              })}
             </p>
           </div>
         )}
@@ -178,7 +184,7 @@ export default function VideoShare({ stats, badges, close }: Props) {
         <div className="flex flex-wrap items-center gap-2">
           {busy ? (
             <Button block onClick={cancel}>
-              取消生成
+              {t('video.action.cancel')}
             </Button>
           ) : result ? (
             <>
@@ -189,18 +195,18 @@ export default function VideoShare({ stats, badges, close }: Props) {
                   draw.current?.(0);
                 }}
               >
-                重新制作
+                {t('video.action.redo')}
               </Button>
               <Button className="flex-1" onClick={save} icon={<Download size={15} />}>
-                下载
+                {t('video.action.download')}
               </Button>
               <Button className="flex-1" variant="primary" onClick={share} icon={<Share2 size={15} />}>
-                分享
+                {t('video.action.share')}
               </Button>
             </>
           ) : (
             <Button block variant="primary" disabled={!ready} icon={<Film size={16} />} onClick={generate}>
-              {ready ? '开始生成' : error ? '素材不可用' : '正在准备…'}
+              {ready ? t('video.action.start') : error ? t('video.action.unavailable') : t('video.action.preparing')}
             </Button>
           )}
         </div>

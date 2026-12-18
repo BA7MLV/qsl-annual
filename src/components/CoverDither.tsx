@@ -1,3 +1,5 @@
+import { useNearViewport } from '../hooks/useNearViewport';
+
 // 让每格的着墨率取决于它在 4×4 Bayer 矩阵中的位置：同一个灰阶会得到规则的疏密纹理。
 const BAYER = [
   [0, 8, 2, 10],
@@ -66,23 +68,22 @@ function makeArt(id: CoverArtId) {
   return { viewBox: `0 0 ${width} ${height}`, path: segments.join(''), className: ink[tone] };
 }
 
-const art = Object.fromEntries(
-  (Object.keys(fields) as CoverArtId[]).map((id) => [id, makeArt(id)]),
-) as Record<CoverArtId, ReturnType<typeof makeArt>>;
+const art: Partial<Record<CoverArtId, ReturnType<typeof makeArt>>> = {};
 
 export function CoverDither({ id }: { id: CoverArtId }) {
-  const { viewBox, path, className } = art[id];
+  const { ref, ready } = useNearViewport();
+  const image = ready ? (art[id] ??= makeArt(id)) : null;
 
   return (
-    <div aria-hidden="true" className="pointer-events-none relative -mx-4 -mt-4 min-h-16 flex-1 sm:-mx-5 sm:-mt-5">
-      <svg
-        viewBox={viewBox}
+    <div ref={ref} data-summary-pending={ready ? undefined : ''} aria-hidden="true" className="pointer-events-none relative -mx-4 -mt-4 min-h-16 flex-1 sm:-mx-5 sm:-mt-5">
+      {image && <svg
+        viewBox={image.viewBox}
         preserveAspectRatio="none"
         shapeRendering="crispEdges"
-        className={`absolute inset-0 h-full w-full ${className}`}
+        className={`absolute inset-0 h-full w-full ${image.className}`}
       >
-        <path d={path} fill="currentColor" />
-      </svg>
+        <path d={image.path} fill="currentColor" />
+      </svg>}
     </div>
   );
 }

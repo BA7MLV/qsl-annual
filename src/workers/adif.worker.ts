@@ -16,17 +16,19 @@
  */
 import { QsoCollector } from '../lib/parseCore';
 import type { LotwMarkers } from '../lib/lotwIntegrity';
+import { t } from '../i18n';
+import type { Lang } from '../i18n';
 import type { ParseProgress, ParseResult } from '../lib/types';
 
 let cancelled = false;
 let active: ParseContext | null = null;
 
 type InMsg =
-  | { type: 'parse'; file: File; tzOffsetHours?: number }
-  | { type: 'parse-stream'; name: string; total: number; tzOffsetHours?: number }
+  | { type: 'parse'; file: File; tzOffsetHours?: number; lang?: Lang }
+  | { type: 'parse-stream'; name: string; total: number; tzOffsetHours?: number; lang?: Lang }
   | { type: 'chunk'; buffer: ArrayBuffer }
   | { type: 'end' }
-  | { type: 'parse-buffer'; buffer: ArrayBuffer; name?: string; tzOffsetHours?: number }
+  | { type: 'parse-buffer'; buffer: ArrayBuffer; name?: string; tzOffsetHours?: number; lang?: Lang }
   | { type: 'cancel' };
 
 function post(msg: unknown) {
@@ -44,10 +46,11 @@ class ParseContext {
   size: number;
   lastEmit = 0;
 
-  constructor(tzOffsetHours: number | undefined, size: number) {
+  constructor(tzOffsetHours: number | undefined, size: number, readonly lang: Lang = 'zh') {
     this.size = size;
     this.collector = new QsoCollector({
       tzOffsetHours,
+      lang,
       onProgress: (phase, bytes, records, message) => this.emit(phase, bytes, records, message),
     });
   }
@@ -76,14 +79,14 @@ class ParseContext {
 
   finish(): ParseResult {
     const result = this.collector.finish(this.size, performance.now() - this.started);
-    this.emit('done', this.size, result.records, `解析完成：${result.records.toLocaleString()} 条记录`);
+    this.emit('done', this.size, result.records, t(this.lang, 'parse.done', { n: result.records.toLocaleString() }));
     post({ type: 'done', payload: result, markers: this.collector.markers() });
     return result;
   }
 }
 
-async function parseFileMessage(file: File, tzOffsetHours?: number) {
-  const ctx = new ParseContext(tzOffsetHours, file.size);
+async function parseFileMessage(file: File, tzOffsetHours?: number, lang: Lang = 'zh') {
+  const ctx = new ParseContext(tzOffsetHours, file.size, lang);
   active = ctx;
   const chunkSize = 1 << 20;
   let offset = 0;
@@ -109,14 +112,14 @@ self.addEventListener('message', async (e: MessageEvent<InMsg>) => {
 
     if (msg.type === 'parse') {
       cancelled = false;
-      await parseFileMessage(msg.file, msg.tzOffsetHours);
+      await parseFileMessage(msg.file, msg.tzOffsetHours, msg.lang);
       return;
     }
 
     if (msg.type === 'parse-stream') {
       cancelled = false;
       const meta: StreamMeta = { name: msg.name, total: msg.total };
-      active = new ParseContext(msg.tzOffsetHours, meta.total);
+      active = new ParseContext(msg.tzOffsetHours, meta.total, msg.lang);
       return;
     }
 
@@ -137,7 +140,7 @@ self.addEventListener('message', async (e: MessageEvent<InMsg>) => {
     if (msg.type === 'parse-buffer') {
       cancelled = false;
       const bytes = new Uint8Array(msg.buffer);
-      const ctx = new ParseContext(msg.tzOffsetHours, bytes.byteLength);
+      const ctx = new ParseContext(msg.tzOffsetHours, bytes.byteLength, msg.lang);
       active = ctx;
       ctx.push(bytes);
       ctx.finish();

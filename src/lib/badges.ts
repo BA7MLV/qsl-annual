@@ -8,6 +8,7 @@
  *  - 秒确认之友：QSLRDATE − QSO_DATE 的最小值
  */
 import type { BadgeRuleResult, BadgeSet, YearStats } from './types';
+import { t, type Lang } from '../i18n';
 
 export function fmtNumber(n: number): string {
   return n.toLocaleString('en-US');
@@ -22,21 +23,24 @@ function dateLabel(yyyymmdd: string): string {
   return `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`;
 }
 
-/** 把「秒」渲染成人类可读 */
-export function humanDuration(days: number): string {
-  if (days <= 0) return '同一天确认';
-  if (days === 1) return '1 天';
-  if (days < 30) return `${days} 天`;
+/** 列表分隔符：中文 / 日文用顿号，英文用逗号 */
+export function listSep(lang: Lang = 'zh'): string {
+  return lang === 'en' ? ', ' : '、';
+}
+
+/** 把「天」渲染成人类可读 */
+export function humanDuration(days: number, lang: Lang = 'zh'): string {
+  if (days <= 0) return t(lang, 'badges.duration.sameDay');
+  if (days < 30) return t(lang, 'badges.duration.days', { n: days });
   const months = days / 30;
-  if (months < 12) return `${months.toFixed(1)} 个月`;
-  return `${(days / 365).toFixed(1)} 年`;
+  if (months < 12) return t(lang, 'badges.duration.months', { n: months.toFixed(1) });
+  return t(lang, 'badges.duration.years', { n: (days / 365).toFixed(1) });
 }
 
 interface Rule {
   id: string;
   icon: string;
-  title: string;
-  evaluate: (s: YearStats) => Omit<BadgeRuleResult, 'id' | 'icon' | 'title'> | null;
+  evaluate: (s: YearStats, lang: Lang) => Omit<BadgeRuleResult, 'id' | 'icon' | 'title'> | null;
 }
 
 // ADIF 不记录开机时长，以有通联的天数近似上台频率。
@@ -48,10 +52,9 @@ const rules: Rule[] = [
   {
     id: 'coo',
     icon: '🐦',
-    title: '咕咕咕',
-    evaluate: (s) => isQuietYear(s) ? {
-      short: `活跃 ${s.activeDays} 天 · ${s.qsoTotal} 次通联`,
-      detail: `这一年，你有 ${s.activeDays} 天在波段上留下了 ${s.qsoTotal} 次通联。其余的日子，小鸟替你守听。下次见，73！`,
+    evaluate: (s, lang) => isQuietYear(s) ? {
+      short: t(lang, 'badges.coo.short', { days: s.activeDays, qso: s.qsoTotal }),
+      detail: t(lang, 'badges.coo.detail', { days: s.activeDays, qso: s.qsoTotal }),
       // 优先于按占比评定的常规称号，同时保留高分卫星称号。
       score: 96,
     } : null,
@@ -59,16 +62,20 @@ const rules: Rule[] = [
   {
     id: 'sat',
     icon: '🛰️',
-    title: '打星小王子',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (s.satellites.count < 1) return null;
       const share = (s.satellites.count / Math.max(1, s.qsoTotal)) * 100;
       const names = s.satellites.names;
+      const count = fmtNumber(s.satellites.count);
+      const sep = listSep(lang);
       return {
-        short: `${s.satellites.count} 次卫星通联${names.length ? ` · ${names.length} 颗已知卫星` : ''}`,
+        short: names.length
+          ? t(lang, 'badges.sat.shortKnown', { count: s.satellites.count, names: names.length })
+          : t(lang, 'badges.sat.short', { count: s.satellites.count }),
         detail: names.length
-          ? `${fmtNumber(s.satellites.count)} 次卫星通联，过境轨道上出现过 ${names.slice(0, 3).join(' / ')}${names.length > 3 ? ` 等 ${names.length} 颗卫星` : ''}。`
-          : `${fmtNumber(s.satellites.count)} 次卫星通联，外太空的过境轨道里留下了你的信号。`,
+          ? t(lang, 'badges.sat.detail', { count, names: names.slice(0, 3).join(sep) })
+            + (names.length > 3 ? t(lang, 'badges.sat.detailMore', { n: names.length }) : '')
+          : t(lang, 'badges.sat.detailNone', { count }),
         score: 40 + Math.min(55, share * 2.2) + Math.min(30, s.satellites.count / 4),
       };
     },
@@ -76,13 +83,12 @@ const rules: Rule[] = [
   {
     id: 'night',
     icon: '🦉',
-    title: '深夜守夜人',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (s.night.share < 20) return null;
       const peak = `${String(s.night.peakHour).padStart(2, '0')}:00`;
       return {
-        short: `22:00–02:00 占比 ${pct(s.night.share)}`,
-        detail: `你最常在本地时间 22:00–02:00 守听波段，安静的底噪里藏着你 ${pct(s.night.share)} 的通联记录，最活跃的时刻是 ${peak}。`,
+        short: t(lang, 'badges.night.short', { pct: pct(s.night.share) }),
+        detail: t(lang, 'badges.night.detail', { pct: pct(s.night.share), peak }),
         score: 35 + Math.min(60, (s.night.share - 20) * 1.6),
       };
     },
@@ -90,14 +96,13 @@ const rules: Rule[] = [
   {
     id: 'cw',
     icon: '✍️',
-    title: '莫尔斯诗人',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       const cw = s.modeGroups.CW;
       const share = (cw / Math.max(1, s.qsoTotal)) * 100;
       if (cw < 10 || share < 8) return null;
       return {
-        short: `CW 通联 ${fmtNumber(cw)} 次 占比 ${pct(share)}`,
-        detail: `${fmtNumber(cw)} 次通联用滴答声完成，CW 占全年 ${pct(share)}。手指记得的节奏，比任何日志都更可靠。`,
+        short: t(lang, 'badges.cw.short', { count: fmtNumber(cw), pct: pct(share) }),
+        detail: t(lang, 'badges.cw.detail', { count: fmtNumber(cw), pct: pct(share) }),
         score: 30 + Math.min(65, share * 1.4),
       };
     },
@@ -105,15 +110,18 @@ const rules: Rule[] = [
   {
     id: 'data',
     icon: '🤖',
-    title: '赛博电报员',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       const data = s.modeGroups.DATA;
       const share = (data / Math.max(1, s.qsoTotal)) * 100;
       if (data < 10 || share < 25) return null;
       const main = s.modes.filter((m) => m.group === 'DATA').slice(0, 2).map((m) => m.label);
       return {
-        short: `${main.join(' / ') || '数字模式'} 占比 ${pct(share)}`,
-        detail: `数字模式占全年 ${pct(share)}，${main.join('、') || '声卡与电离层'}是你的主力输出，全年 ${fmtNumber(data)} 次自动化的问候。`,
+        short: main.length
+          ? t(lang, 'badges.data.short', { modes: main.join(' / '), pct: pct(share) })
+          : t(lang, 'badges.data.shortDefault', { pct: pct(share) }),
+        detail: main.length
+          ? t(lang, 'badges.data.detail', { pct: pct(share), modes: main.join(listSep(lang)), count: fmtNumber(data) })
+          : t(lang, 'badges.data.detailDefault', { pct: pct(share), count: fmtNumber(data) }),
         score: 30 + Math.min(65, share * 1.2),
       };
     },
@@ -121,13 +129,18 @@ const rules: Rule[] = [
   {
     id: 'fast',
     icon: '⚡',
-    title: '秒确认之友',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       const f = s.fastQsl;
       if (!f || f.days > 7) return null;
       return {
- short: `最快 ${humanDuration(f.days)} ${f.call}`,
-        detail: `与 ${f.call} 的通联在 ${dateLabel(f.qsoDate)} 发出，${humanDuration(f.days)}后就拿到了 LoTW 确认 —— 年度最快的一次双向 QSL。`,
+        short: t(lang, 'badges.fast.short', { duration: humanDuration(f.days, lang), call: f.call }),
+        detail: f.days <= 0
+          ? t(lang, 'badges.fast.detail.today', { call: f.call, date: dateCn(f.qsoDate, lang) })
+          : t(lang, 'badges.fast.detail', {
+              call: f.call,
+              date: dateCn(f.qsoDate, lang),
+              duration: humanDuration(f.days, lang),
+            }),
         score: 25 + Math.max(0, 45 - f.days * 6),
       };
     },
@@ -135,12 +148,15 @@ const rules: Rule[] = [
   {
     id: 'dxcc',
     icon: '🌍',
-    title: 'DX 猎手',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (s.dxccConfirmed < 30) return null;
       return {
-        short: `${s.dxccConfirmed} 个 DXCC 已确认`,
-        detail: `全年电波抵达了 ${s.dxccCount} 个 DXCC 实体，其中 ${s.dxccConfirmed} 个已完成确认，跨过 ${s.continents.length} 个大洲。`,
+        short: t(lang, 'badges.dxcc.short', { n: s.dxccConfirmed }),
+        detail: t(lang, 'badges.dxcc.detail', {
+          dxcc: s.dxccCount,
+          confirmed: s.dxccConfirmed,
+          continents: s.continents.length,
+        }),
         score: 20 + Math.min(60, (s.dxccConfirmed - 30) * 1.2),
       };
     },
@@ -148,14 +164,17 @@ const rules: Rule[] = [
   {
     id: 'odx',
     icon: '🧭',
-    title: '半地球守望者',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (!s.odx) return null;
       const half = 20015; // 半个大圆
       if (s.odx.distanceKm < half * 0.7) return null;
       return {
-        short: `ODX ${fmtNumber(s.odx.distanceKm)} km`,
-        detail: `最远一次电波落到 ${s.odx.call}（${s.odx.grid}），直线距离 ${fmtNumber(s.odx.distanceKm)} km，接近地球圆周的一半。`,
+        short: t(lang, 'badges.odx.short', { km: fmtNumber(s.odx.distanceKm) }),
+        detail: t(lang, 'badges.odx.detail', {
+          call: s.odx.call,
+          grid: s.odx.grid,
+          km: fmtNumber(s.odx.distanceKm),
+        }),
         score: 25 + Math.min(55, (s.odx.distanceKm / half) * 55),
       };
     },
@@ -163,12 +182,11 @@ const rules: Rule[] = [
   {
     id: 'dawn',
     icon: '🌅',
-    title: '清晨第一声',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (s.morning.share < 12) return null;
       return {
-        short: `05:00–08:00 占比 ${pct(s.morning.share)}`,
-        detail: `${pct(s.morning.share)} 的通联发生在清晨 05:00–08:00，你总比太阳更早达到波段。`,
+        short: t(lang, 'badges.dawn.short', { pct: pct(s.morning.share) }),
+        detail: t(lang, 'badges.dawn.detail', { pct: pct(s.morning.share) }),
         score: 18 + Math.min(35, s.morning.share),
       };
     },
@@ -176,12 +194,11 @@ const rules: Rule[] = [
   {
     id: 'weekend',
     icon: '☕',
-    title: '周末常驻',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (s.weekendShare < 45) return null;
       return {
-        short: `周末占全年 ${pct(s.weekendShare)}`,
-        detail: `超过 ${pct(s.weekendShare)} 的通联落在周末，电台和咖啡一起构成了你的休息日。`,
+        short: t(lang, 'badges.weekend.short', { pct: pct(s.weekendShare) }),
+        detail: t(lang, 'badges.weekend.detail', { pct: pct(s.weekendShare) }),
         score: 15 + Math.min(25, s.weekendShare - 45),
       };
     },
@@ -189,12 +206,14 @@ const rules: Rule[] = [
   {
     id: 'grid',
     icon: '🗺️',
-    title: '网格旅行家',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (s.grids.count < 40) return null;
       return {
-        short: `收下 ${s.grids.count} 个不同网格`,
-        detail: `你的日志里出现过 ${s.grids.count} 个不同的 Maidenhead 网格，从 ${s.grids.sample.slice(0, 3).join('、')} 出发。`,
+        short: t(lang, 'badges.grid.short', { n: s.grids.count }),
+        detail: t(lang, 'badges.grid.detail', {
+          n: s.grids.count,
+          sample: s.grids.sample.slice(0, 3).join(listSep(lang)),
+        }),
         score: 15 + Math.min(30, (s.grids.count - 40) / 6),
       };
     },
@@ -202,12 +221,15 @@ const rules: Rule[] = [
   {
     id: 'loyal',
     icon: '🤝',
-    title: '电波老友',
-    evaluate: (s) => {
+    evaluate: (s, lang) => {
       if (!s.buddy || s.buddy.count < 8) return null;
       return {
-        short: `与 ${s.buddy.call} 相遇 ${s.buddy.count} 次`,
-        detail: `今年在不同频段与 ${s.buddy.call} 反复重逢，共 ${s.buddy.count} 次、跨 ${s.buddy.days} 天——比很多线下朋友见得还勤。`,
+        short: t(lang, 'badges.loyal.short', { call: s.buddy.call, n: s.buddy.count }),
+        detail: t(lang, 'badges.loyal.detail', {
+          call: s.buddy.call,
+          n: s.buddy.count,
+          days: s.buddy.days,
+        }),
         score: 15 + Math.min(30, s.buddy.count * 0.8),
       };
     },
@@ -215,20 +237,23 @@ const rules: Rule[] = [
 ];
 
 /** 按分数挑选主称号与 3 个副称号 */
-export function computeBadges(s: YearStats): BadgeSet {
+export function computeBadges(s: YearStats, lang: Lang = 'zh'): BadgeSet {
   const all: BadgeRuleResult[] = [];
   for (const r of rules) {
-    const res = r.evaluate(s);
-    if (res) all.push({ id: r.id, icon: r.icon, title: r.title, ...res });
+    const res = r.evaluate(s, lang);
+    if (res) all.push({ id: r.id, icon: r.icon, title: t(lang, `badges.${r.id}.title`), ...res });
   }
   all.sort((a, b) => b.score - a.score);
 
   const fallback: BadgeRuleResult = {
     id: 'plain',
     icon: '📻',
-    title: '波段常客',
-    short: `全年 ${fmtNumber(s.qsoTotal)} 次通联`,
-    detail: `这一年你按自己的节奏上机，${fmtNumber(s.qsoTotal)} 次通联、${s.activeDays} 个活跃日，稳定本身就是一种风格。`,
+    title: t(lang, 'badges.plain.title'),
+    short: t(lang, 'badges.plain.short', { n: fmtNumber(s.qsoTotal) }),
+    detail: t(lang, 'badges.plain.detail', {
+      qso: fmtNumber(s.qsoTotal),
+      days: s.activeDays,
+    }),
     score: 0,
   };
 
@@ -241,12 +266,17 @@ export function computeBadges(s: YearStats): BadgeSet {
 }
 
 /** 生成副称号的一行小标签 */
-export function badgeChipText(b: BadgeRuleResult): string {
- return `${b.title} ${b.short}`;
+export function badgeChipText(b: BadgeRuleResult, lang: Lang = 'zh'): string {
+  return t(lang, 'badges.chip', { title: b.title, short: b.short });
 }
 
-/** 把日期数字串转成「11月28日」 */
-export function dateCn(yyyymmdd: string): string {
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** 把日期数字串转成「11月28日」/「Nov 28」 */
+export function dateCn(yyyymmdd: string, lang: Lang = 'zh'): string {
   if (!yyyymmdd || yyyymmdd.length !== 8) return yyyymmdd || '—';
-  return `${Number(yyyymmdd.slice(4, 6))}月${Number(yyyymmdd.slice(6, 8))}日`;
+  const month = Number(yyyymmdd.slice(4, 6));
+  const day = Number(yyyymmdd.slice(6, 8));
+  if (lang === 'en') return `${EN_MONTHS[month - 1] ?? month} ${day}`;
+  return `${month}月${day}日`;
 }

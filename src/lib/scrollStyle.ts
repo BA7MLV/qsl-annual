@@ -28,13 +28,14 @@ export function probeScrollbarStyle(): ScrollbarStyle {
 }
 
 /**
- * 整页标尺要不要藏掉浏览器自己那条：量出「传统」时藏（否则会占掉 15px 宽度，
- * 整块版式横移）；量出「覆盖式」时留着——它本来就不占宽度，又不常出现，
- * 那时藏掉浏览器那条等于在原生滚动上覆盖绘制（合成器合成），能少一层。
+ * 整页标尺要不要藏掉浏览器自己那条：一律藏。
+ *
+ * 页面右侧已经有 ScrollArea 的整页标尺，原生那条再画出来（覆盖式在滚动时也会出现）
+ * 就是并排的两条。早先在「覆盖式」下留着原生那条，是为了少一层合成绘制；
+ * 代价就是两条滚动条同时出现，这条理由不足以留下它。
  */
-export function hideNative(style: ScrollbarStyle): boolean {
-  // 只在「量出来占宽度」时藏。匹配到的窗口里，styled 那种（styled 滚动条会把覆盖式也变成占宽度的）一样按传统处理。
-  return style === 'classic' || style === 'styled';
+export function hideNative(_style: ScrollbarStyle): boolean {
+  return true;
 }
 
 /** 量一次并写进 <html data-scrollbars> 与 <html data-scrollbar-native>；真的变了才广播 */

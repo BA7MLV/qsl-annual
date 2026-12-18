@@ -1,3 +1,5 @@
+import type { Lang } from '../i18n';
+
 export function fmtNumber(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';
   return n.toLocaleString('en-US');
@@ -13,8 +15,15 @@ export function fmtDate(yyyymmdd: string | null | undefined): string {
   return `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`;
 }
 
-export function dateCn(yyyymmdd: string | null | undefined): string {
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function dateCn(yyyymmdd: string | null | undefined, lang: Lang = 'zh'): string {
   if (!yyyymmdd || yyyymmdd.length !== 8) return '—';
+  if (lang === 'en') {
+    const month = Number(yyyymmdd.slice(4, 6));
+    const day = Number(yyyymmdd.slice(6, 8));
+    return `${EN_MONTHS[month - 1] ?? month} ${day}`;
+  }
   return `${Number(yyyymmdd.slice(4, 6))}月${Number(yyyymmdd.slice(6, 8))}日`;
 }
 

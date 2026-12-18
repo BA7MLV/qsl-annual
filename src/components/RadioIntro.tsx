@@ -2,13 +2,16 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowDown, Radio } from 'lucide-react';
 import { useDark } from '../hooks/useDark';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useI18n } from '../i18n';
 
+// 站名用在回顾页页头（呼号 + 年份）。引导页首屏不再挂它：整块只留标题与向下提示。
 export function StationMark({ label }: { label?: ReactNode }) {
   return <div className="station-mark"><Radio size={23} strokeWidth={1.8} />{label ?? 'QSL Year'}</div>;
 }
 
 // 按汉字轮廓采样。最终画面只绘制 ASCII 字符，标题仍保留可访问的文本。
-function titleCells(width: number, height: number, cell: number) {
+// lines 来自字典（窄屏两行、宽屏一行），这样英文/日文标题也能按同样的字符点阵绘制。
+function titleCells(width: number, height: number, cell: number, lines: string[]) {
   const mask = document.createElement('canvas');
   mask.width = width;
   mask.height = height;
@@ -21,9 +24,10 @@ function titleCells(width: number, height: number, cell: number) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'white';
   if (narrow) {
-    ctx.fillText('你的年度', width / 2, height * .32);
-    ctx.fillText('电波回顾', width / 2, height * .32 + size * 1.27);
-  } else ctx.fillText('你的年度电波回顾', width / 2, height * .38);
+    lines.slice(0, 2).forEach((line, i) => {
+      ctx.fillText(line, width / 2, height * .32 + i * size * 1.27);
+    });
+  } else ctx.fillText(lines[0] ?? '', width / 2, height * .38);
   const pixels = ctx.getImageData(0, 0, width, height).data;
   const cells: { x: number; y: number; density: number; seed: number }[] = [];
   for (let y = cell / 2; y < height; y += cell) {
@@ -40,6 +44,9 @@ export function RadioIntro() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const dark = useDark();
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const { t } = useI18n();
+  const titleNarrow = t('intro.canvas.narrow');
+  const titleWide = t('intro.canvas.wide');
   useEffect(() => {
     const el = root.current!;
     const surface = canvas.current!;
@@ -47,6 +54,12 @@ export function RadioIntro() {
     if (!ctx) return;
     let frame = 0, last = -100, w = 0, h = 0, p = 0, cell = 5;
     let cells: ReturnType<typeof titleCells> = [];
+    // 窄屏标题分行：中文按固定两行拆，其它语言由字典给（英文可能是多词一行）
+    const titleLines = (() => {
+      if (titleNarrow.includes('|')) return titleNarrow.split('|');
+      const mid = Math.ceil(titleNarrow.length / 2);
+      return [titleNarrow.slice(0, mid), titleNarrow.slice(mid)];
+    })();
     const glyphs = '.:+*#%@';
     const draw = (now: number) => {
       frame = 0;
@@ -100,7 +113,8 @@ export function RadioIntro() {
       surface.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cell = w < 700 ? 3.8 : 5;
-      cells = titleCells(w, h, cell);
+      // 窄屏按字典给的两行画，宽屏用整句；混着传会让窄屏第一行变成整句而画出边界
+      cells = titleCells(w, h, cell, w < 700 ? titleLines : [titleWide]);
       update();
       if (reduced) draw(0);
     };
@@ -117,19 +131,18 @@ export function RadioIntro() {
       document.removeEventListener('visibilitychange', update);
       cancelAnimationFrame(frame);
     };
-  }, [reduced, dark]);
+  }, [reduced, dark, titleNarrow, titleWide]);
 
   return (
     <section ref={root} className="radio-intro night-sky" aria-labelledby="intro-title">
-      <StationMark />
-      <h1 id="intro-title" className="sr-only">你的年度电波回顾</h1>
+      <h1 id="intro-title" className="sr-only">{t('intro.title')}</h1>
       <canvas ref={canvas} aria-hidden="true" />
       <button type="button" className="radio-start" onClick={() => {
         const source = document.getElementById('sources');
         source?.focus({ preventScroll: true });
         source?.scrollIntoView({ block: 'start' });
       }}>
-        向下滑动，开启回顾
+        {t('intro.scroll')}
         <ArrowDown size={20} strokeWidth={1.5} />
       </button>
     </section>

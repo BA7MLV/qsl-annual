@@ -4,6 +4,7 @@ import type { Globe, Marker } from 'cobe';
 import type { GlobeLook } from '../lib/globeLook';
 import { initialPhi } from '../lib/globeGeo';
 import type { LatLon } from '../lib/globeGeo';
+import { useI18n } from '../i18n';
 
 /**
  * 一块只负责「画球」的屏：cobe 的 canvas + 视觉控制，不掺业务文案。
@@ -37,6 +38,7 @@ export function GlobeCanvas({
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const { t } = useI18n();
   // 回调放 ref 里：父组件每次渲染都会传一个新的内联函数，不该因此重建地球
   const failedRef = useRef(onFailedChange);
   failedRef.current = onFailedChange;
@@ -252,9 +254,9 @@ export function GlobeCanvas({
       ref={stageRef}
       tabIndex={0}
       role="group"
-      aria-label="电波抵达的地图 拖动旋转 聚焦后可用滚轮或方向键"
+      aria-label={t('globe.aria')}
       className={[
-        'relative cursor-grab touch-pan-y touch-pinch-zoom select-none overflow-hidden rounded-[12px] active:cursor-grabbing',
+        'relative cursor-grab touch-pan-y touch-pinch-zoom select-none overflow-hidden rounded-panel active:cursor-grabbing',
         'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-apple-blue',
         className,
       ].join(' ')}

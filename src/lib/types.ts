@@ -15,6 +15,8 @@ export interface QsoRecord {
   satName?: string;
   /** 对方网格 */
   grid?: string;
+  vuccGrids?: string[];
+  myVuccGrids?: string[];
   /** 我的网格 */
   myGrid?: string;
   country?: string;
@@ -62,9 +64,10 @@ export interface YearStats {
   qsoTotal: number;
   qslTotal: number;
   qslRate: number;
-  /** 有 QSL 的 QSO 中，不同 DXCC 实体数（LoTW 确认口径） */
+  /** 日志明确提供的不同 DXCC 编号数，包含未确认通联 */
   dxccCount: number;
   dxccConfirmed: number;
+  dxccMissing: number;
   dxccList: string[];
   continents: string[];
   activeDays: number;

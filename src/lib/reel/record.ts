@@ -1,4 +1,7 @@
+import { t } from '../../i18n';
+import type { Lang } from '../../i18n';
 import { duration } from './story';
+
 const reelBase = import.meta.env.BASE_URL + 'reel/';
 
 export function recordingFormats(music: boolean) {
@@ -10,7 +13,7 @@ export function recordingFormats(music: boolean) {
   ];
 }
 
-function recorderFor(stream: MediaStream, music: boolean) {
+function recorderFor(stream: MediaStream, music: boolean, lang: Lang) {
   for (const mimeType of recordingFormats(music)) {
     if (!MediaRecorder.isTypeSupported(mimeType)) continue;
     try {
@@ -19,7 +22,7 @@ function recorderFor(stream: MediaStream, music: boolean) {
       /* Some platforms advertise MP4 without an available encoder. */
     }
   }
-  throw new Error('此浏览器没有可用的视频编码器，请换用新版 Chrome 或 Safari。');
+  throw new Error(t(lang, 'video.error.encoder'));
 }
 
 export async function record(
@@ -29,9 +32,12 @@ export async function record(
   music: boolean,
   signal: AbortSignal,
   progress: (percent: number) => void,
+  lang: Lang = 'zh',
 ) {
+  /** 录制过程中抛出的错误文案：调用方拿到整句，这里按语言取词 */
+  const error = (key: string) => new Error(t(lang, key));
   if (typeof MediaRecorder === 'undefined' || !canvas.captureStream)
-    throw new Error('此浏览器不支持视频录制，请换用新版 Chrome 或 Safari。');
+    throw error('video.error.record');
   const stream = canvas.captureStream(30);
   let context: AudioContext | undefined;
   let source: AudioBufferSourceNode | undefined;
@@ -40,11 +46,11 @@ export async function record(
   let cleanup = () => {};
   try {
     if (music) {
-      if (typeof AudioContext === 'undefined') throw new Error('此浏览器不支持配乐，可关闭音乐后重试。');
+      if (typeof AudioContext === 'undefined') throw error('video.error.audio');
       context = new AudioContext();
       await context.resume();
       const response = await fetch(reelBase + '73.mp3', { signal });
-      if (!response.ok) throw new Error('配乐加载失败，请重试或关闭音乐。');
+      if (!response.ok) throw error('video.error.audioLoad');
       const audio = await context.decodeAudioData(await response.arrayBuffer());
       signal.throwIfAborted();
       const destination = context.createMediaStreamDestination();
@@ -54,13 +60,13 @@ export async function record(
       stream.addTrack(destination.stream.getAudioTracks()[0]);
     }
     signal.throwIfAborted();
-    const encoder = (recorder = recorderFor(stream, music));
+    const encoder = (recorder = recorderFor(stream, music, lang));
     const chunks: Blob[] = [];
     draw(0);
     return await new Promise<File>((resolve, reject) => {
       const cancel = () => reject(signal.reason);
       const hidden = () => {
-        if (document.hidden) reject(new Error('页面已切到后台，请保持页面在前台重新生成。'));
+        if (document.hidden) reject(error('video.error.background'));
       };
       signal.addEventListener('abort', cancel, { once: true });
       document.addEventListener('visibilitychange', hidden);
@@ -71,10 +77,10 @@ export async function record(
       encoder.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);
       };
-      encoder.onerror = () => reject(new Error('录制中断，请重试或换用其他浏览器。'));
+      encoder.onerror = () => reject(error('video.error.interrupted'));
       encoder.onstop = () => {
         if (!chunks.length) {
-          reject(new Error('没有录到视频，请重试。'));
+          reject(error('video.error.empty'));
           return;
         }
         const mp4 = (chunks[0].type || encoder.mimeType).startsWith('video/mp4');

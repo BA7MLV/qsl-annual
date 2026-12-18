@@ -2,13 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ============================================================
-   分享海报上的呼号：Times New Roman 斜体。
-   拉丁字形用 Tinos 斜体（度量与 Times New Roman 兼容，仅拉丁子集，19 KB），
-   系统有 Times New Roman 时（macOS / iOS / Windows）直接用系统字体。
-   字体文件随构建打成带哈希的资源；导出 PNG 时 html-to-image 会把它
-   读取成 data URL 内嵌进克隆文档，所以图里的斜体与屏幕一致。
-   ============================================================ */
+/* 回顾页地球加载失败时的呼号字体。 */
 @font-face {
   font-family: 'QSL Serif';
   font-style: italic;
@@ -20,12 +14,24 @@
 }
 
 /* ============================================================
- 设计令牌：4px 网格 r = R − p 嵌套圆角 u 缩放的五层材质阴影
+ 设计令牌：4px 网格，r = R − p 的嵌套圆角
+
+ 卡片 / 弹窗 / 面板      32（内边距 20）→ 里面一层 12
+ 卡片里垫 8 的内表面      24
+ 卡片里垫 16 的媒体与浮层  16
+ 面板里的输入框、按钮      12 → 8
+ 标签、图例、小格         4（不再往下）
+ 胶囊与圆                 9999 / 50%，永远是整圆
+
+ 所有圆角都读这一组令牌，组件里不再写死数值。
    ============================================================ */
 :root {
   --r-card: 32px;
   --p-card: 20px;
+  --r-inset: 24px;
+  --r-tile: 16px;
   --r-panel: 12px;
+  --r-control: 8px;
   --r-chip: 4px;
   --r-pill: 9999px;
 
@@ -73,16 +79,28 @@ body {
   background: rgb(0 122 255 / 0.22);
 }
 
-/* 连续圆角渐进增强（Chrome 139+ 的 corner-shape） */
+/* ============================================================
+   连续圆角：border-radius 之上的一层渐进增强
+   Chrome / Edge 139+ 认得 corner-shape，圆角会从正圆的四分之一
+   变成超椭圆（squircle）；Safari、Firefox 跳过整块，仍是普通的圆角。
+   放在最前面、用 :where() 把优先级压到最低，任何组件自己的
+   corner-shape 都能盖过它。
+   胶囊、圆形、进度条、圆圈滑块一律保持整圆，不参与超椭圆。
+   ============================================================ */
 @supports (corner-shape: superellipse(1.25)) {
-  :where(.r-continuous) {
+  :where(*) {
     corner-shape: superellipse(1.25);
   }
-  .r-round,
-  .pill,
-  .rounded-full,
-  .apple-switch,
-  .apple-switch-thumb {
+
+  /* 盖在父元素上的那一层（折射亮线、压暗层）跟着父元素的形状走 */
+  :where(.glass::before, .glass::after, .stack-item::after, .deck-card::after, .cover-shade) {
+    corner-shape: inherit;
+  }
+
+  :where(.pill, .rounded-full, .r-round, .apple-switch, .apple-switch-thumb,
+    .glass-switch, .glass-switch-thumb, .ring-slider, .spinner,
+    .scroll-bar__thumb, .scroll-bar__rail::before,
+    .seg-control.rounded-full .seg-indicator) {
     corner-shape: round;
   }
 }
@@ -125,7 +143,8 @@ body {
     gap: calc(8 * var(--u));
     height: calc(40 * var(--u));
     padding: 0 calc(18 * var(--u));
-    border-radius: calc(8 * var(--u));
+    /* 按钮与输入框同一层，取卡片内表面的 12；不随 --u 放大，保证落在 4px 网格上 */
+    border-radius: var(--r-panel);
     border: calc(1 * var(--u)) solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-color);
@@ -295,7 +314,7 @@ body {
     padding: 0 calc(4 * var(--u));
     height: auto;
     min-height: calc(32 * var(--u));
-    border-radius: calc(4 * var(--u));
+    border-radius: var(--r-chip);
   }
 
   .btn-text .btn-label {
@@ -333,7 +352,7 @@ body {
     width: 50px;
     height: 30px;
     padding: 3px;
-    border-radius: 9999px;
+    border-radius: var(--r-pill);
     background: rgb(120 120 128 / 0.24);
     border: 1px solid rgb(15 23 42 / 0.08);
     cursor: pointer;
@@ -352,7 +371,7 @@ body {
   .apple-switch-thumb {
     width: 22px;
     height: 22px;
-    border-radius: 9999px;
+    border-radius: var(--r-pill);
     background: #ffffff;
     box-shadow: 0 2px 4px rgb(0 0 0 / 0.18), 0 0 1px rgb(0 0 0 / 0.1);
     transform: translateX(0);
@@ -453,10 +472,11 @@ body {
   }
 
   /*
-   * 分享卡固定 3:4，比例不再切换；这里只留底色/描边/字色的过渡，
+   * 分享卡固定 8:5，比例不再切换；这里只留底色/描边/字色的过渡，
    * 让表单卡片与分享卡在同一种手感里出现。
    */
   .share-poster {
+    font-family: 'Avenir Next', 'Segoe UI', 'PingFang SC', 'Hiragino Sans', system-ui, sans-serif;
     transition:
       aspect-ratio var(--dur-content) var(--ease-continuous),
       background-color 200ms ease,
@@ -509,19 +529,11 @@ body {
     background-color: var(--share-bar);
   }
 
-  /*
-   * 卡头呼号：Times New Roman 斜体。呼号是拉丁字母，
-   * 系统字体里 Times New Roman 在各平台都有（Windows / macOS / iOS）；
-   * 访客系统没有时依次退到随包分发的 Tinos / Times / Georgia，仍是同一气质。
-   * 行高收到 1，避免斜体的上下延伸把卡头撑高。
-   * 字色读卡片自己的配色变量，不会跟着页面主题走。
-   */
   .share-call {
-    font-family: 'Times New Roman', 'QSL Serif', Times, Georgia, serif;
-    font-weight: 400;
-    font-style: italic;
-    line-height: 1;
-    letter-spacing: 0.01em;
+    font-family: 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.035em;
     color: var(--share-chip-fg);
   }
 
@@ -558,7 +570,8 @@ body {
     flex-direction: column;
     /* 内容比屏幕高时在面板内滚动，面板本身不从顶部顶出屏幕 */
     max-height: min(88vh, 88dvh);
-    border-radius: 24px 24px 0 0;
+    /* 顶边是屏幕边缘：24 的圆角配 12 的内边距，里面那层正好 12 */
+    border-radius: var(--r-inset) var(--r-inset) 0 0;
     background: #ffffff;
     box-shadow: 0 -12px 40px -18px rgb(15 23 42 / 0.45);
     padding: 0 12px calc(12px + env(safe-area-inset-bottom));
@@ -607,7 +620,7 @@ body {
 
   /* 卡片基线 */
   .pill {
-    border-radius: 9999px;
+    border-radius: var(--r-pill);
   }
 
   .card {
@@ -738,7 +751,7 @@ body {
     width: 46px;
     height: 28px;
     padding: 3px;
-    border-radius: 9999px;
+    border-radius: var(--r-pill);
     border: 1px solid rgb(255 255 255 / 0.55);
     background: linear-gradient(180deg, rgb(120 120 128 / 0.28), rgb(120 120 128 / 0.16));
     box-shadow:
@@ -763,7 +776,7 @@ body {
   .glass-switch-thumb {
     width: 22px;
     height: 22px;
-    border-radius: 9999px;
+    border-radius: var(--r-pill);
     background: radial-gradient(circle at 34% 28%, #ffffff, #e9ecf2 68%, #cfd4de);
     box-shadow:
       0 1px 3px rgb(15 23 42 / 0.35),
@@ -803,7 +816,7 @@ body {
   height: 100%;
   min-width: 9px;
   min-height: 9px;
-  border-radius: 3px;
+  border-radius: var(--r-chip);
   transition: transform 0.15s ease, background 0.2s ease;
 }
 .heatmap-cell:hover {
@@ -882,7 +895,7 @@ body {
   appearance: none;
   width: 100%;
   height: 4px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgb(120 120 128 / 0.24);
   outline: none;
   cursor: pointer;
@@ -892,7 +905,7 @@ body {
   appearance: none;
   width: 16px;
   height: 16px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: #fff;
   border: 1px solid rgb(15 23 42 / 0.18);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
@@ -913,7 +926,7 @@ body {
 .spinner {
   display: inline-block;
   flex-shrink: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   border: 1.5px solid color-mix(in srgb, currentColor 22%, transparent);
   border-top-color: currentColor;
   animation: spin 900ms linear infinite;
@@ -1153,14 +1166,14 @@ body {
   initial-value: 0px;
 }
 
-/* 牌堆：甩出去的第 i 张 t = clamp(p·(n−1) − i, 0, 1)
-   x = side·t²·1000px，y = t(160t − 40)px，绕底边 side·16°；t 到 1 以后不画。
+/* 牌堆：甩出去的第 i 张 t = clamp(p×(n−1) − i, 0, 1)
+   x = side×t²×1000px，y = t(160t − 40)px，绕底边 side×16°；t 到 1 以后不画。
    桌上的牌按 k 低 18px、小 0.05、暗 0.04，最多三张叠着。 */
 .deck-card {
   --side: calc(1 - 2 * mod(var(--i), 2));
   --rest-s: calc(1 - min(3, var(--k)) * 0.05);
   --rest-y: calc(min(3, var(--k)) * 18px);
-  border-radius: 28px;
+  border-radius: var(--r-card);
   transform-origin: bottom center;
   transform:
     translate3d(calc(var(--side) * var(--t) * var(--t) * var(--throw, 1000px)), calc(var(--t) * (160px * var(--t) - 40px) + var(--rest-y)), 0)
@@ -1220,7 +1233,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 28px;
+  border-radius: var(--r-card);
   border: 1px solid rgb(0 0 0 / 0.06);
   background: #fff;
   color: inherit;
@@ -1267,7 +1280,7 @@ body {
   clip-path: inset(
     calc((100% - var(--frame-h)) / 2 * (1 - var(--e, 0)))
     calc((100% - min(var(--frame-w), 100%)) / 2 * (1 - var(--e, 0)))
-    round calc(8px * (1 - var(--e, 0)))
+    round calc(var(--r-control) * (1 - var(--e, 0)))
   );
   transform: scale(calc(1.2 - 0.2 * var(--e, 0)));
   filter: brightness(calc(1 - 0.35 * max(var(--q, 0), var(--end, 0))));
@@ -1284,7 +1297,7 @@ body {
   width: min(var(--frame-w), 100%);
   height: var(--frame-h);
   transform: translate(-50%, -50%);
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: linear-gradient(180deg, rgb(8 10 14 / 0.35), rgb(8 10 14 / 0.05) 40%, rgb(8 10 14 / 0.65));
   opacity: calc(1 - var(--e, 0));
   z-index: 1;
@@ -1342,7 +1355,22 @@ body {
 .expand-scene + * {
   position: relative;
   z-index: 10;
-  border-top-left-radius: calc(28px * (1 - var(--q, 1)));
-  border-top-right-radius: calc(28px * (1 - var(--q, 1)));
+  border-top-left-radius: calc(var(--r-card) * (1 - var(--q, 1)));
+  border-top-right-radius: calc(var(--r-card) * (1 - var(--q, 1)));
   overflow: clip;
+}
+
+/* 便当卡片随滚动进入视口，标题和卡片始终占据实际高度。 */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .bento-section > .grid > * {
+      animation: bento-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 28%;
+    }
+  }
+}
+@keyframes bento-enter {
+  from { opacity: .55; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
 }

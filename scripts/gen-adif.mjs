@@ -211,6 +211,7 @@ function fmtDateTimeUtc(year, dayIndex) {
 
 let callSeq = 0;
 const usedCalls = new Set();
+const buddyMonths = new Set();
 
 /**
  * 前缀可能已带数字（UA9 / VK9 / 9M2），此时不再追加数字，否则会拼出 UA99NM 这种不存在的呼号。
@@ -289,7 +290,16 @@ function buildRecord({ year, dayIndex, band, freq, mode, group, station, eme }) 
   }
 
   const [prefix, country, cont, grid, dxcc] = isEme ? eme.entity : entity;
-  const call = isEme ? eme.entity[0] : makeCall(prefix);
+  let call = isEme ? eme.entity[0] : makeCall(prefix);
+  // 演示日志里不出现演示呼号风格的「*DEMO」台站；演示用呼号只留给台站自己。
+  if (call.includes('DEMO')) call = makeCall(prefix);
+  // 每月第一次与 PM95 的地面通联留给同一位演示老友，保留原随机序列。
+  const month = dt.yyyymmdd.slice(0, 6);
+  if (!isEme && !isSat && grid === 'PM95' && country === 'Japan' && !buddyMonths.has(month)) {
+    buddyMonths.add(month);
+    call = 'JA1QRF';
+    usedCalls.add(call);
+  }
   usedCalls.add(call);
   if (isEme) band = eme.band;
 
@@ -369,7 +379,8 @@ function buildRecord({ year, dayIndex, band, freq, mode, group, station, eme }) 
   return fields.join(' ') + ' <EOR>\r\n';
 }
 
-const STATION = 'BH1DEMO';
+// 演示台站就是这个项目的呼号：截图、README 和分享封面都用它，不另起假呼号。
+const STATION = 'BA7MLV';
 
 /**
  * 选出「活跃日」：一年 365 天里只有一部分天开台（否则热力图全亮，不像真实爱好者）。

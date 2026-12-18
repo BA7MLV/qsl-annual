@@ -31,6 +31,8 @@ const FIELD_ALIASES: Record<string, keyof RawFields> = {
   SAT_NAME: 'satName',
   GRIDSQUARE: 'grid',
   GRID: 'grid',
+  VUCC_GRIDS: 'vucc',
+  MY_VUCC_GRIDS: 'myVucc',
   MY_GRIDSQUARE: 'myGrid',
   MY_GRID: 'myGrid',
   COUNTRY: 'country',
@@ -60,6 +62,8 @@ export interface RawFields {
   propMode?: string;
   satName?: string;
   grid?: string;
+  vucc?: string;
+  myVucc?: string;
   myGrid?: string;
   country?: string;
   dxcc?: number;
@@ -331,6 +335,7 @@ export class AdifStreamParser {
       case 'freq':
       case 'freqRx':
       case 'dxcc': {
+        if (key === 'dxcc' && !/^\d{1,3}$/.test(value)) break;
         const n = Number.parseFloat(value);
         if (Number.isFinite(n)) (this.pending[key] as number) = n;
         break;
@@ -402,11 +407,21 @@ export function parseAdif(text: string): RawFields[] {
   return out;
 }
 
+function vuccList(raw?: string) {
+  if (!raw) return undefined;
+  const grids = raw.toUpperCase().split(',').map(g => g.trim()).filter(g => /^[A-R]{2}\d{2}$/.test(g));
+  return grids.length ? [...new Set(grids)] : undefined;
+}
+
 /** RawFields → QsoRecord（统计引擎使用的紧凑结构） */
 export function toQsoRecord(f: RawFields): QsoRecord | null {
   const date = (f.date || '').replace(/[^0-9]/g, '').slice(0, 8);
   if (date.length !== 8) return null;
-  const call = (f.call || f.stationCall || '').trim().toUpperCase();
+  const stamp = new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6)));
+  if (stamp.toISOString().slice(0, 10).replace(/-/g, '') !== date) return null;
+  const time = (f.timeOn ?? '').replace(/:/g, '');
+  if (time && !/^(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?$/.test(time)) return null;
+  const call = (f.call || '').trim().toUpperCase();
   if (!call) return null;
 
   const mode = (f.mode || 'UNKNOWN').trim().toUpperCase();
@@ -422,13 +437,15 @@ export function toQsoRecord(f: RawFields): QsoRecord | null {
     call,
     station: (f.stationCall || f.operator || '').trim().toUpperCase() || undefined,
     date,
-    timeOn: (f.timeOn || '').replace(/[^0-9]/g, '').padEnd(6, '0').slice(0, 6),
+    timeOn: time ? time.padEnd(6, '0') : '',
     band,
     freq: f.freq,
     mode,
     submode,
     propMode: f.propMode?.toUpperCase(),
     satName: f.satName?.toUpperCase(),
+    vuccGrids: vuccList(f.vucc),
+    myVuccGrids: vuccList(f.myVucc),
     grid: (f.grid || '').toUpperCase().replace(/\s/g, '') || undefined,
     myGrid: (f.myGrid || '').toUpperCase().replace(/\s/g, '') || undefined,
     country: f.country?.trim() || undefined,

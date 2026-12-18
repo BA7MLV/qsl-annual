@@ -4,6 +4,8 @@ import type { ParseResult, YearStats } from './lib/types';
 import { computeBadges } from './lib/badges';
 import type { BadgeSet } from './lib/types';
 import { clearResult, loadResult, saveResult } from './lib/cache';
+import { applyLang, detectLang, saveLang, t, useI18n } from './i18n';
+import type { Lang } from './i18n';
 
 export type View = 'onboarding' | 'journey' | 'summary';
 
@@ -36,6 +38,9 @@ interface AppState {
   /** 是否已经尝试过恢复缓存。为 false 时先不渲染页面，避免先闪一下引导页再跳总结页 */
   booted: boolean;
   cancelRef: React.MutableRefObject<(() => void) | null>;
+  /** 当前界面语言（zh / hk / en / ja），与 <html lang>、localStorage 同步 */
+  lang: Lang;
+  setLang: (l: Lang) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -52,6 +57,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toastId = useRef(0);
   const cancelRef = useRef<(() => void) | null>(null);
 
+  // 语言状态复用一个 useI18n()：它订阅了 applyLang 的事件，所以别处切换语言时这里也会跟着变。
+  const i18n = useI18n();
+  const langRef = useRef<Lang>(i18n.lang);
+  langRef.current = i18n.lang;
+  const setLang = i18n.setLang;
+
+  // 首屏就把 <html lang> 对齐到推断/保存的语言（index.html 里默认 zh-CN）
+  useEffect(() => {
+    const initial = detectLang();
+    saveLang(initial);
+    applyLang(initial);
+  }, []);
+
+  // 刷新恢复缓存时还不知道用户是哪种语言，于是用 ref 取调用当下最新的语言
   const toast = useCallback((message: string, tone: Toast['tone'] = 'info') => {
     const id = ++toastId.current;
     setToasts((list) => [...list.slice(-2), { id, message, tone }]);
@@ -59,7 +78,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setToasts((list) => list.filter((t) => t.id !== id));
     }, 3200);
   }, []);
-
   const applyResult = useCallback(
     (r: ParseResult) => {
       setResult(r);
@@ -102,7 +120,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           r.years[0];
         if (preferred) setYearState(preferred.year);
         setView('summary');
-        toast('已恢复上次的分析结果');
+        toast(t(langRef.current, 'restore.toast'));
       })
       .finally(() => {
         window.clearTimeout(fallback);
@@ -131,7 +149,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return { ...base, callsign: callsignOverride.trim().toUpperCase() };
   }, [result, year, callsignOverride]);
 
-  const badges = useMemo(() => (stats ? computeBadges(stats) : null), [stats]);
+  const badges = useMemo(() => (stats ? computeBadges(stats, i18n.lang) : null), [stats, i18n.lang]);
 
   const value: AppState = {
     view,
@@ -154,6 +172,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast,
     cancelRef,
     booted,
+    lang: i18n.lang,
+    setLang,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -263,9 +263,46 @@ describe('咕咕咕', () => {
   it.each([[1, 1], [30, 7], [10, 3]])('%i 次通联、%i 天活跃时成为主称号', (qsoTotal, activeDays) => {
     const result = computeBadges({ ...year, qsoTotal, activeDays });
     expect(result.main).toMatchObject({ id: 'coo', title: '咕咕咕', icon: '🐦' });
-    expect(result.main.short).toBe(`活跃 ${activeDays} 天 · ${qsoTotal} 次通联`);
+    expect(result.main.short).toBe(`活跃 ${activeDays} 天，${qsoTotal} 次通联`);
   });
   it.each([[31, 1], [8, 8], [0, 0], [100, 20]])('%i 次通联、%i 天时不出现', (qsoTotal, activeDays) => {
     expect(computeBadges({ ...year, qsoTotal, activeDays }).all.some(b => b.id === 'coo')).toBe(false);
+  });
+});
+
+describe('详细报表与通联日期', () => {
+  const base = { CALL: 'N0TEST', QSO_DATE: '20260102', TIME_ON: '163000', MODE: 'CW', BAND: '20m' };
+  it('只按有效编号去重，缺失、零值、格式错误都不按前缀或国家猜测', () => {
+    const [y] = build(
+      rec({ ...base, DXCC: '029', QSL_RCVD: 'Y' }),
+      rec({ ...base, CALL: 'W1TEST', DXCC: 29 }),
+      rec({ ...base, COUNTRY: 'Test' }),
+      rec({ ...base, DXCC: 0, QSL_RCVD: 'Y' }),
+      rec({ ...base, DXCC: '29x' }),
+    ).years;
+    expect(y).toMatchObject({ dxccCount: 1, dxccConfirmed: 1, dxccMissing: 3, qslTotal: 2 });
+  });
+  it('周五跨到周六，跨年和月份使用同一时区', () => {
+    const [y] = build(rec(base), rec({ ...base, QSO_DATE: '20251231' })).years;
+    expect(y.year).toBe(2026);
+    expect(y.dailyCounts).toEqual({ 20260103: 1, 20260101: 1 });
+    expect(y.weekendShare).toBe(50);
+    expect(y.night.peakHour).toBe(0);
+  });
+  it('VUCC 多网格不会重复计算 QSO，太空通联不参与地面 ODX', () => {
+    const [y] = build(
+      rec({ ...base, MY_VUCC_GRIDS: 'OM89,OM88', VUCC_GRIDS: 'PM95,PM96,PM96' }),
+      rec({ ...base, PROP_MODE: 'EME', MY_GRIDSQUARE: 'OM89', GRIDSQUARE: 'GG66' }),
+      rec({ ...base, SAT_NAME: 'TEST', MY_GRIDSQUARE: 'OM89', GRIDSQUARE: 'FN31' }),
+    ).years;
+    expect(y.grids.count).toBe(4);
+    expect(y.qsoTotal).toBe(3);
+    expect(y.odxList).toHaveLength(1);
+    expect(y.odx).toMatchObject({ grid: 'PM95', myGrid: 'OM89' });
+  });
+  it('不把缺失时间算成午夜，拒绝不合法的日期和时间', () => {
+    expect(toQsoRecord({ call: 'K1TEST', date: '20260229' })).toBeNull();
+    expect(toQsoRecord({ call: 'K1TEST', date: '20260301', timeOn: '2560' })).toBeNull();
+    expect(build(rec({ ...base, TIME_ON: '' })).years[0].night.peakHourCount).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
-import { Component, Suspense, lazy, useMemo, useState } from 'react';
+import { useNearViewport } from '../hooks/useNearViewport';
+import { Component, Suspense, lazy, memo, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useApp } from '../store';
 import { Button, Segmented } from './Button';
@@ -9,6 +10,10 @@ import { BentoBands, BentoChapters, BentoCovers, BentoHighlights } from './Story
 import { continentLabel } from '../lib/stats';
 import type { YearStats } from '../lib/types';
 import { fmtKm, fmtNumber } from '../lib/format';
+import { useI18n, isChinese } from '../i18n';
+import { countryName } from '../i18n/country';
+import { I18nContext } from '../i18n/context';
+import type { Lang } from '../i18n';
 import {
   Film,
   Award,
@@ -23,15 +28,20 @@ import {
 const VideoShare = lazy(() => import('./VideoShare'));
 const BandBars = lazy(() => import('./Charts').then((m) => ({ default: m.BandBars })));
 const ModeDonut = lazy(() => import('./Charts').then((m) => ({ default: m.ModeDonut })));
-const Heatmap = lazy(() => import('./Charts').then((m) => ({ default: m.Heatmap })));
+const Heatmap = memo(lazy(() => import('./Charts').then((m) => ({ default: m.Heatmap }))));
 const HourLine = lazy(() => import('./Charts').then((m) => ({ default: m.HourLine })));
 // cobe（WebGL 地球）约 16 kB：和图表一样只在总结页才拉
 const GridGlobe = lazy(() => import('./GridGlobe').then((m) => ({ default: m.GridGlobe })));
 
-/** 图表占位：尺寸与真实图表一致，数据到了原地替换，卡片不会跳高 */
-function ChartSkeleton({ height }: { height: number }) {
+function ProgressiveChart({ height, children }: { height: number; children: ReactNode }) {
+  const { ref, ready } = useNearViewport();
+  const placeholder = <div data-summary-pending="" className="skeleton-block w-full rounded-panel" style={{ height }} aria-hidden="true" />;
   return (
-    <div className="skeleton-block w-full rounded-[10px]" style={{ height }} aria-hidden="true" />
+    <div ref={ref} style={{ minHeight: height }}>
+      <ChartBoundary height={height}>
+        {ready ? <Suspense fallback={placeholder}>{children}</Suspense> : placeholder}
+      </ChartBoundary>
+    </div>
   );
 }
 
@@ -43,6 +53,8 @@ class ChartBoundary extends Component<
   { height: number; children: ReactNode },
   { failed: boolean }
 > {
+  static contextType = I18nContext;
+  declare context: ReturnType<typeof useI18n>;
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -53,10 +65,10 @@ class ChartBoundary extends Component<
     if (this.state.failed) {
       return (
         <div
-          className="flex items-center justify-center rounded-[10px] text-[11px] text-[#6E6E73] dark:text-[#98989D]"
+          className="flex items-center justify-center rounded-panel text-[11px] text-[#6E6E73] dark:text-[#98989D]"
           style={{ height: this.props.height }}
         >
-          图表未能加载，刷新页面即可
+          {this.context.t('summary.chart.failed')}
         </div>
       );
     }
@@ -73,33 +85,34 @@ class ChartBoundary extends Component<
  */
 export function Summary() {
   const { stats, badges, result, year, setYear, openShare, callsignOverride, setCallsignOverride } = useApp();
+  const { t, lang } = useI18n();
   const [videoOpen, setVideoOpen] = useState(false);
-  const [heatTip, setHeatTip] = useState('悬停格子查看当日记录');
+
 
   const years = useMemo(() => (result ? result.years.map((y) => y.year) : []), [result]);
   if (!stats || !badges || !result) return null;
 
   const shareActions = (
     <div className="flex flex-wrap items-center gap-2">
-      <Button onClick={openShare}>生成分享海报</Button>
+      <Button onClick={openShare}>{t('summary.share')}</Button>
       <Button variant="primary" icon={<Film size={15} />} onClick={() => setVideoOpen(true)}>
-        生成分享视频
+        {t('summary.share.video')}
       </Button>
     </div>
   );
   const confirmedDxcc = stats.dxccConfirmed;
   const modeGroups = [
-    { label: '数字', value: stats.modeGroups.DATA, color: 'bg-apple-blue' },
+    { label: t('summary.modeGroup.DATA'), value: stats.modeGroups.DATA, color: 'bg-apple-blue' },
     { label: 'CW', value: stats.modeGroups.CW, color: 'bg-apple-indigo' },
-    { label: '话务', value: stats.modeGroups.PHONE, color: 'bg-apple-green' },
-    { label: '其他', value: stats.modeGroups.OTHER, color: 'bg-[#8E8E93]' },
+    { label: t('summary.modeGroup.PHONE'), value: stats.modeGroups.PHONE, color: 'bg-apple-green' },
+    { label: t('summary.modeGroup.OTHER'), value: stats.modeGroups.OTHER, color: 'bg-[#8E8E93]' },
   ];
   const groupTotal = Math.max(1, modeGroups.reduce((s, g) => s + g.value, 0));
 
   return (
-    <div className="space-y-8">
+    <div id="annual-summary" className="space-y-8">
       {videoOpen && (
-        <Suspense fallback={<div role="status">正在准备视频…</div>}>
+        <Suspense fallback={<div role="status">{t('summary.video.preparing')}</div>}>
           <VideoShare stats={stats} badges={badges} close={() => setVideoOpen(false)} />
         </Suspense>
       )}
@@ -124,13 +137,19 @@ export function Summary() {
                 overridden={Boolean(callsignOverride)}
               />
             </EaseWidth>
-            <span className="hidden sm:inline"> 的 </span>
+            {isChinese(lang) ? (
+              <span className="hidden sm:inline">{t('summary.title.of')}</span>
+            ) : (
+              <span aria-hidden="true" className="hidden sm:inline"> </span>
+            )}
             <span className="block sm:inline">
-              <span className="tnum">{year}</span> 年度总览
+              <span className="tnum">{year}</span>
+              {isChinese(lang) ? '' : ' '}
+              {t('summary.title.suffix')}
             </span>
           </h1>
           <p className="mt-1 text-xs text-[#6E6E73] dark:text-[#98989D]">
-            {fmtNumber(result.records)} 条 ADIF 记录 解析 {result.elapsedMs} ms 全程本地完成
+            {t('summary.records', { records: fmtNumber(result.records), ms: result.elapsedMs })}
           </p>
         </div>
 
@@ -149,14 +168,20 @@ export function Summary() {
 
       {/* Bento 主网格 */}
       <section
-        aria-label="年度数据总览"
+        aria-label={t('summary.aria.overview')}
         className="grid scroll-mt-20 grid-cols-1 gap-4 md:grid-cols-6 lg:grid-cols-12"
       >
         {/* 核心战绩 */}
         <div className="card flex flex-col justify-between p-5 md:col-span-6 lg:col-span-6">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div className="text-xl font-bold tracking-tight">
-              电波抵达了 <span className="text-apple-blue tnum">{stats.dxccCount}</span> 个 DXCC 实体
+              {t('summary.dxcc.reached')} <span className="text-apple-blue tnum">{stats.dxccCount}</span>{' '}
+              {t('summary.dxcc.entities', { n: stats.dxccCount })}
+              {stats.dxccMissing > 0 && (
+                <p className="mt-1 text-xs font-normal leading-relaxed tracking-normal text-[#6E6E73] dark:text-[#98989D]">
+                  {t('summary.dxcc.note', { confirmed: confirmedDxcc, missing: stats.dxccMissing })}
+                </p>
+              )}
             </div>
             <span
               className={[
@@ -166,14 +191,16 @@ export function Summary() {
                   : 'bg-black/[0.05] text-[#6E6E73] dark:bg-white/[0.08] dark:text-[#98989D]',
               ].join(' ')}
             >
-              {stats.continents.length >= 6 ? 'WAC 全洲达成' : `${stats.continents.length} / 6 大洲`}
+              {stats.continents.length >= 6
+                ? t('summary.wac.done')
+                : t('summary.wac.partial', { n: stats.continents.length })}
             </span>
           </div>
 
           <div className="mb-5 grid grid-cols-3 gap-3">
-            <Metric label="总 QSO" value={fmtNumber(stats.qsoTotal)} />
-            <Metric label="已确认 QSL" value={fmtNumber(stats.qslTotal)} tone="text-emerald-500" />
-            <Metric label="确认率" value={`${stats.qslRate.toFixed(1)}%`} tone="text-apple-blue" />
+            <Metric label={t('summary.metric.qso')} value={fmtNumber(stats.qsoTotal)} />
+            <Metric label={t('summary.metric.qsl')} value={fmtNumber(stats.qslTotal)} tone="text-emerald-500" />
+            <Metric label={t('summary.metric.rate')} value={`${stats.qslRate.toFixed(1)}%`} tone="text-apple-blue" />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -183,11 +210,11 @@ export function Summary() {
                   key={c}
                   className="pill rounded-full bg-apple-bg px-2.5 py-1 text-xs font-medium dark:bg-white/[0.06]"
                 >
-                  {continentLabel(c)}
+                  {continentLabel(c, lang)}
                 </span>
               ))
             ) : (
-              <span className="text-xs text-[#6E6E73] dark:text-[#98989D]">日志里没有 CONT 字段</span>
+              <span className="text-xs text-[#6E6E73] dark:text-[#98989D]">{t('summary.noCont')}</span>
             )}
           </div>
         </div>
@@ -195,30 +222,28 @@ export function Summary() {
         {/* 频段 */}
         <div className="card p-5 md:col-span-6 lg:col-span-6">
           <div className="mb-3 flex items-center justify-between">
-            <div className="text-lg font-bold tracking-tight">各频段 QSO 与已确认 QSL</div>
-            <span className="text-xs text-[#6E6E73] dark:text-[#98989D]">{stats.bands.length} 个频段</span>
+            <div className="text-lg font-bold tracking-tight">{t('summary.bands.title')}</div>
+            <span className="text-xs text-[#6E6E73] dark:text-[#98989D]">
+              {t('summary.bands.count', { n: stats.bands.length })}
+            </span>
           </div>
-          <ChartBoundary height={208}>
-            <Suspense fallback={<ChartSkeleton height={208} />}>
-              <BandBars bands={stats.bands} />
-            </Suspense>
-          </ChartBoundary>
+          <ProgressiveChart height={208}>
+            <BandBars bands={stats.bands} />
+          </ProgressiveChart>
         </div>
 
         {/* 模式分布 */}
         <div className="card p-5 md:col-span-3 lg:col-span-4">
-          <div className="mb-3 text-lg font-bold tracking-tight">模式分布：数字与传统电波并行</div>
-          <ChartBoundary height={188}>
-            <Suspense fallback={<ChartSkeleton height={188} />}>
-              <ModeDonut modes={stats.modes} height={188} />
-            </Suspense>
-          </ChartBoundary>
+          <div className="mb-3 text-lg font-bold tracking-tight">{t('summary.modes.title')}</div>
+          <ProgressiveChart height={188}>
+            <ModeDonut modes={stats.modes} height={188} />
+          </ProgressiveChart>
         </div>
 
         {/* ODX */}
-        <div className="flex flex-col justify-between rounded-[32px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] p-5 text-white md:col-span-3 lg:col-span-4">
+        <div className="flex flex-col justify-between rounded-card bg-gradient-to-br from-[#007AFF] to-[#5856D6] p-5 text-white md:col-span-3 lg:col-span-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-white/80">年度最远通联 (ODX)</span>
+            <span className="text-xs font-medium text-white/80">{t('summary.odx.title')}</span>
             <Compass size={16} className="text-white/70" />
           </div>
           {stats.odx ? (
@@ -235,7 +260,7 @@ export function Summary() {
               </div>
             </>
           ) : (
-            <div className="my-4 text-sm text-white/90">日志缺少网格字段，无法计算距离。</div>
+            <div className="my-4 text-sm text-white/90">{t('summary.odx.missing')}</div>
           )}
         </div>
 
@@ -243,7 +268,7 @@ export function Summary() {
         <div className="card flex flex-col justify-between p-5 md:col-span-6 lg:col-span-4">
           <div>
             <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-amber-500/10">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-panel bg-amber-500/10">
                 <span className="emoji-sticker text-3xl">{badges.main.icon}</span>
               </div>
               <div>
@@ -277,29 +302,29 @@ export function Summary() {
 
       {/* 年度节奏 */}
       <section
-        aria-label="年度节奏"
+        aria-label={t('summary.rhythm.aria')}
         className="grid scroll-mt-20 grid-cols-1 gap-4 md:grid-cols-6 lg:grid-cols-12"
       >
         <div className="card p-5 md:col-span-6 lg:col-span-8">
           <div className="mb-3 flex items-center justify-between">
             <div className="text-lg font-bold tracking-tight">
-              最活跃的时段是{' '}
+              {t('summary.rhythm.peak.pre')}{' '}
               <span className="text-apple-blue">{String(stats.night.peakHour).padStart(2, '0')}:00</span>
-              <span className="ml-1.5 text-xs font-normal text-[#6E6E73] dark:text-[#98989D]">本地时间</span>
+              <span className="ml-1.5 text-xs font-normal text-[#6E6E73] dark:text-[#98989D]">
+                {t('summary.rhythm.local')}
+              </span>
             </div>
             <span className="pill rounded-full bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-apple-indigo">
-              深夜 {stats.night.share.toFixed(0)}%
+              {t('summary.rhythm.night', { pct: stats.night.share.toFixed(0) })}
             </span>
           </div>
-          <ChartBoundary height={168}>
-            <Suspense fallback={<ChartSkeleton height={168} />}>
-              <HourLine byHour={stats.byHour} height={168} />
-            </Suspense>
-          </ChartBoundary>
+          <ProgressiveChart height={168}>
+            <HourLine byHour={stats.byHour} height={168} />
+          </ProgressiveChart>
         </div>
 
         <div className="card flex flex-col justify-between p-5 md:col-span-6 lg:col-span-4">
-          <div className="mb-4 text-lg font-bold tracking-tight">CW / 数字 / 话务</div>
+          <div className="mb-4 text-lg font-bold tracking-tight">{t('summary.rhythm.title')}</div>
           <div className="space-y-3">
             {modeGroups.map((g) => (
               <div key={g.label}>
@@ -317,60 +342,18 @@ export function Summary() {
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-black/[0.06] pt-4 text-xs dark:border-white/[0.08]">
             <div>
-              <div className="text-[#6E6E73] dark:text-[#98989D]">活跃天数</div>
+              <div className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.activeDays')}</div>
               <div className="tnum text-lg font-bold">{stats.activeDays}</div>
             </div>
             <div>
-              <div className="text-[#6E6E73] dark:text-[#98989D]">周末占比</div>
+              <div className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.weekendShare')}</div>
               <div className="tnum text-lg font-bold">{stats.weekendShare.toFixed(0)}%</div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 热力图 */}
-      <section id="sec-heatmap" aria-label="活跃天数" className="card scroll-mt-20 p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="text-lg font-bold tracking-tight">
-              活跃天数 <span className="text-apple-blue tnum">{stats.activeDays}</span> 天
-              <span className="ml-2 text-xs font-normal text-[#6E6E73] dark:text-[#98989D]">
-                覆盖 {((stats.activeDays / 365) * 100).toFixed(0)}% 的一年
-              </span>
-            </div>
-          </div>
-          <div className="font-mono text-xs text-[#6E6E73] dark:text-[#98989D]">{heatTip}</div>
-        </div>
-        <ChartBoundary height={160}>
-          <Suspense fallback={<ChartSkeleton height={160} />}>
-            <Heatmap year={stats.year} daily={stats.dailyCounts} onHover={setHeatTip} />
-          </Suspense>
-        </ChartBoundary>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#6E6E73] dark:text-[#98989D]">
-          <span className="flex items-center gap-2">
-            <span className="font-mono">{stats.firstDate ? `${fmtDateShort(stats.firstDate)}` : ''}</span>
-            <span>→</span>
-            <span className="font-mono">{stats.lastDate ? `${fmtDateShort(stats.lastDate)}` : ''}</span>
-            <span className="ml-1">峰值 {fmtNumber(stats.peak.count)} 次/日</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="mr-1">少</span>
-            {[0, 1, 2, 3, 4].map((l) => (
-              <span
-                key={l}
-                className="h-3 w-3 rounded-[3px]"
-                style={{
-                  background:
-                    l === 0
-                      ? 'rgba(120,120,128,0.12)'
-                      : ['rgba(0,122,255,0.22)', 'rgba(0,122,255,0.44)', 'rgba(0,122,255,0.68)', '#007AFF'][l - 1],
-                }}
-              />
-            ))}
-            <span className="ml-1">多</span>
-          </span>
-        </div>
-      </section>
+      <ActivityHeatmap stats={stats} />
 
       {/* 年度高光：Bento 网格 */}
       <BentoHighlights stats={stats} confirmedDxcc={confirmedDxcc} />
@@ -382,11 +365,11 @@ export function Summary() {
       <BentoChapters stats={stats} />
 
       {/* 榜单 */}
-      <section aria-label="榜单" className="grid scroll-mt-20 grid-cols-1 gap-4 lg:grid-cols-2">
+      <section aria-label={t('summary.rank.aria')} className="grid scroll-mt-20 grid-cols-1 gap-4 lg:grid-cols-2">
         <div id="sec-rank" className="card scroll-mt-20 p-5">
           <div className="mb-3 flex items-center gap-2">
             <Globe2 size={15} className="text-apple-blue" />
-            <div className="text-sm font-bold">通联最多的国家 / 地区</div>
+            <div className="text-sm font-bold">{t('summary.countries.title')}</div>
           </div>
           {/* 榜单条数随年份变：高度连续跟过去，不把下面的章节扯着跳。空态外观不动（只一行提示） */}
           <EaseHeight>
@@ -394,7 +377,7 @@ export function Summary() {
               <div className="space-y-2">
                 {stats.topCountries.map((c) => (
                   <div key={c.country} className="flex items-center gap-3">
-                    <div className="w-36 shrink-0 truncate text-xs">{c.country}</div>
+                    <div className="w-36 shrink-0 truncate text-xs">{countryName(c.country, lang)}</div>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
                       <div
                         className="h-full rounded-full bg-apple-blue"
@@ -406,7 +389,7 @@ export function Summary() {
                 ))}
               </div>
             ) : (
-              <div className="text-xs text-[#6E6E73] dark:text-[#98989D]">日志缺少 COUNTRY 字段。</div>
+              <div className="text-xs text-[#6E6E73] dark:text-[#98989D]">{t('summary.countries.missing')}</div>
             )}
           </EaseHeight>
         </div>
@@ -414,7 +397,7 @@ export function Summary() {
         <div className="card p-5">
           <div className="mb-3 flex items-center gap-2">
             <Award size={15} className="text-apple-orange" />
-            <div className="text-sm font-bold">全部解锁的称号</div>
+            <div className="text-sm font-bold">{t('summary.badges.title')}</div>
           </div>
           {/* 称号数随年份增减：卡片高度连续跟过去，不带着下面的章节一起跳 */}
           <EaseHeight>
@@ -436,7 +419,7 @@ export function Summary() {
       <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
         <div className="flex items-center gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
           <CalendarDays size={13} />
-          {stats.year} 年 {fmtNumber(stats.qsoTotal)} 次通联 {fmtNumber(stats.qslTotal)} 条确认
+          {t('summary.footer', { year: stats.year, qso: fmtNumber(stats.qsoTotal), qsl: fmtNumber(stats.qslTotal) })}
         </div>
         {shareActions}
       </div>
@@ -444,7 +427,57 @@ export function Summary() {
   );
 }
 
+function ActivityHeatmap({ stats }: { stats: YearStats }) {
+  const { t } = useI18n();
+  const [heatTip, setHeatTip] = useState<string>();
+  return (
+    <section id="sec-heatmap" aria-label={t('summary.heatmap.aria', { year: stats.year })} className="card scroll-mt-20 p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-lg font-bold tracking-tight">
+            {t('summary.heatmap.days.pre')}{' '}
+            <span className="text-apple-blue tnum">{stats.activeDays}</span>{' '}
+            {t('summary.heatmap.days.post')}
+            <span className="ml-2 text-xs font-normal text-[#6E6E73] dark:text-[#98989D]">
+              {t('summary.heatmap.coverage', { pct: ((stats.activeDays / 365) * 100).toFixed(0) })}
+            </span>
+          </div>
+        </div>
+        <div className="font-mono text-xs text-[#6E6E73] dark:text-[#98989D]">{heatTip ?? t('summary.heat.tip')}</div>
+      </div>
+      <ProgressiveChart height={160}>
+        <Heatmap year={stats.year} daily={stats.dailyCounts} onHover={setHeatTip} />
+      </ProgressiveChart>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#6E6E73] dark:text-[#98989D]">
+        <span className="flex items-center gap-2">
+          <span className="font-mono">{stats.firstDate ? `${fmtDateShort(stats.firstDate)}` : ''}</span>
+          <span>→</span>
+          <span className="font-mono">{stats.lastDate ? `${fmtDateShort(stats.lastDate)}` : ''}</span>
+          <span className="ml-1">{t('summary.heatmap.peak', { n: fmtNumber(stats.peak.count) })}</span>
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="mr-1">{t('summary.heatmap.less')}</span>
+          {[0, 1, 2, 3, 4].map((l) => (
+            <span
+              key={l}
+              className="h-3 w-3 rounded-chip"
+              style={{
+                background:
+                  l === 0
+                    ? 'rgba(120,120,128,0.12)'
+                    : ['rgba(0,122,255,0.22)', 'rgba(0,122,255,0.44)', 'rgba(0,122,255,0.68)', '#007AFF'][l - 1],
+              }}
+            />
+          ))}
+          <span className="ml-1">{t('summary.heatmap.more')}</span>
+        </span>
+      </div>
+    </section>
+  );
+}
+
 function SatelliteSection({ stats }: { stats: YearStats }) {
+  const { t } = useI18n();
   const { count, names, byName } = stats.satellites;
   const top = byName?.slice(0, 6);
   const unnamed = byName ? count - byName.reduce((sum, satellite) => sum + satellite.count, 0) : 0;
@@ -453,14 +486,14 @@ function SatelliteSection({ stats }: { stats: YearStats }) {
     <section aria-labelledby="satellite-heading" className="card grid grid-cols-1 gap-5 p-5 lg:grid-cols-12 lg:gap-8">
       <div className="lg:col-span-4">
         <div className="mb-3 flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-indigo-500/10 text-apple-indigo dark:text-indigo-300">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-panel bg-indigo-500/10 text-apple-indigo dark:text-indigo-300">
             <Satellite size={18} aria-hidden="true" />
           </span>
-          <h2 id="satellite-heading" className="text-lg font-bold tracking-tight">常用卫星</h2>
+          <h2 id="satellite-heading" className="text-lg font-bold tracking-tight">{t('summary.sat.title')}</h2>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Metric label="卫星通联" value={fmtNumber(count)} />
-          <Metric label="已知卫星" value={fmtNumber(names.length)} />
+          <Metric label={t('summary.sat.qso')} value={fmtNumber(count)} />
+          <Metric label={t('summary.sat.known')} value={fmtNumber(names.length)} />
         </div>
       </div>
 
@@ -468,7 +501,9 @@ function SatelliteSection({ stats }: { stats: YearStats }) {
         {top?.length ? (
           <>
             <p className="mb-3 text-xs text-[#6E6E73] dark:text-[#98989D]">
-              按通联次数排名{names.length > top.length ? `（前 ${top.length} 名）` : ''} · 占全部卫星通联的比例
+              {t('summary.sat.rank')}
+              {names.length > top.length ? t('summary.sat.rankTop', { n: top.length }) : ''}
+              {t('summary.sat.ratio')}
             </p>
             <ol role="list" className="space-y-2.5">
               {top.map((sat, i) => {
@@ -478,7 +513,7 @@ function SatelliteSection({ stats }: { stats: YearStats }) {
                     <span className="tnum text-[#6E6E73] dark:text-[#98989D]" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                     <span className="break-all font-mono font-semibold">{sat.name}</span>
                     <span className="tnum text-right">
-                      {fmtNumber(sat.count)} 次 <span className="ml-1 text-[#6E6E73] dark:text-[#98989D]">{share.toFixed(1)}%</span>
+                      {t('summary.sat.item', { n: fmtNumber(sat.count) })} <span className="ml-1 text-[#6E6E73] dark:text-[#98989D]">{share.toFixed(1)}%</span>
                     </span>
                     <div className="col-span-2 col-start-2 h-1.5 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]" aria-hidden="true">
                       <div className="h-full rounded-full bg-apple-indigo dark:bg-indigo-400" style={{ width: `${share}%` }} />
@@ -490,12 +525,12 @@ function SatelliteSection({ stats }: { stats: YearStats }) {
           </>
         ) : !byName ? (
           <p className="text-xs leading-relaxed text-[#6E6E73] dark:text-[#98989D]">
-            上次保存的报告没有按卫星统计次数。重新导入日志即可查看排名。
+            {t('summary.sat.noBreakdown')}
           </p>
         ) : null}
         {unnamed > 0 ? (
           <p className={`${top?.length ? 'mt-3 ' : ''}text-xs leading-relaxed text-[#6E6E73] dark:text-[#98989D]`}>
-            {fmtNumber(unnamed)} 次卫星通联未填写卫星名称（SAT_NAME），计入总数但不参与排名。
+            {t('summary.sat.unnamed', { n: fmtNumber(unnamed) })}
           </p>
         ) : null}
       </div>
@@ -509,25 +544,24 @@ function SatelliteSection({ stats }: { stats: YearStats }) {
  * 都不该出现在这里。
  */
 function GridMapSection({ stats }: { stats: YearStats }) {
+  const { t } = useI18n();
   if (stats.gridPoints.length === 0) {
     // 三种「画不出来」不一样：没写字段、只写了我的网格、或者网格全在极区
     const polar = stats.grids.count > 0;
     const title = polar
-      ? '这些网格都落在极区，球上挤成一团，就不画了'
+      ? t('summary.grid.polar')
       : stats.myGrid
-        ? '日志里缺对方的网格，地图画不出点'
-        : '这份日志里没有网格，地图画不出来';
+        ? t('summary.grid.noPartner')
+        : t('summary.grid.empty');
     return (
       <section className="card p-5">
         <div className="mb-1 flex items-center gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
           <Globe2 size={13} />
-          电波抵达的地图
+          {t('summary.grid.title')}
         </div>
         <div className="text-lg font-bold tracking-tight">{title}</div>
         <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73] dark:text-[#98989D]">
-          {polar
-            ? '极区网格在球面上几乎重叠，点上去也分不清是哪一个，所以整块留白。'
-            : '每个点来自对方的 GRIDSQUARE 字段，自己的 MY_GRIDSQUARE 用来定位出发点。导出时把这两个字段都带上，这里就会出现一张按通联次数点亮的点阵地球。'}
+          {polar ? t('summary.grid.polarWhy') : t('summary.grid.whyNot')}
         </p>
       </section>
     );
@@ -543,32 +577,32 @@ function GridMapSection({ stats }: { stats: YearStats }) {
           <div className="flex min-w-0 flex-1 flex-col justify-center">
             <div className="mb-1 flex items-center gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
               <Globe2 size={13} />
-              电波抵达的地图
+              {t('summary.grid.title')}
             </div>
             <div className="text-lg font-bold tracking-tight">
-              <span className="text-apple-blue tnum">{stats.grids.count}</span> 个网格，铺在一颗地球上
+              {t('summary.grid.lead.pre')}{' '}
+              <span className="text-apple-blue tnum">{stats.grids.count}</span>{' '}
+              {t('summary.grid.lead.post', { n: stats.grids.count })}
             </div>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-xs">
               <div>
-                <dt className="text-[#6E6E73] dark:text-[#98989D]">我的网格</dt>
+                <dt className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.grid.myGrid')}</dt>
                 <dd className="mt-0.5 font-mono text-base font-bold">{stats.myGrid || '—'}</dd>
               </div>
               <div>
-                <dt className="text-[#6E6E73] dark:text-[#98989D]">覆盖大洲</dt>
+                <dt className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.grid.continents')}</dt>
                 <dd className="tnum mt-0.5 text-base font-bold">{stats.continents.length} / 6</dd>
               </div>
               <div>
-                <dt className="text-[#6E6E73] dark:text-[#98989D]">最远网格</dt>
+                <dt className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.grid.farthest')}</dt>
                 <dd className="mt-0.5 font-mono text-base font-bold">{stats.odx?.grid ?? '—'}</dd>
               </div>
             </dl>
           </div>
           <div className="shrink-0 self-center sm:self-stretch" style={{ width: 'min(260px, 100%)' }}>
-            <ChartBoundary height={260}>
-              <Suspense fallback={<ChartSkeleton height={260} />}>
-                <GridGlobe stats={stats} height={260} />
-              </Suspense>
-            </ChartBoundary>
+            <ProgressiveChart height={260}>
+              <GridGlobe stats={stats} height={260} />
+            </ProgressiveChart>
           </div>
         </div>
       </div>
@@ -577,7 +611,7 @@ function GridMapSection({ stats }: { stats: YearStats }) {
         <div>
           <div className="mb-3 flex items-center gap-2">
             <Compass size={15} className="text-apple-blue" />
-            <div className="text-sm font-bold">通得最多的网格</div>
+            <div className="text-sm font-bold">{t('summary.grid.topTitle')}</div>
           </div>
           <div className="space-y-2">
             {top.map((g) => (
@@ -596,7 +630,7 @@ function GridMapSection({ stats }: { stats: YearStats }) {
         </div>
         {stats.odx && (
           <div className="mt-4 border-t border-black/[0.06] pt-3 text-xs dark:border-white/[0.08]">
-            <span className="text-[#6E6E73] dark:text-[#98989D]">最远一条 </span>
+            <span className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.grid.farthestOne')}</span>
             <span className="font-semibold">{stats.odx.grid}</span>
             <span className="tnum ml-1 text-[#6E6E73] dark:text-[#98989D]">{fmtKm(stats.odx.distanceKm)}</span>
           </div>
@@ -624,6 +658,7 @@ function EditableCallsign({
   onChange: (v: string) => void;
   overridden: boolean;
 }) {
+  const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
 
@@ -637,12 +672,12 @@ function EditableCallsign({
     return (
       <button
         type="button"
-        title="点击修改呼号"
+        title={t('summary.callsign.edit')}
         onClick={startEdit}
-        className="rounded-[6px] font-mono underline decoration-dotted decoration-black/20 underline-offset-4 transition hover:text-apple-blue dark:decoration-white/20"
+        className="rounded-panel font-mono underline decoration-dotted decoration-black/20 underline-offset-4 transition hover:text-apple-blue dark:decoration-white/20"
       >
-        {value || '你的呼号'}
-        {!overridden && !value && <span className="ml-1 text-xs font-normal">（日志里没有 STATION_CALLSIGN）</span>}
+        {value || t('summary.callsign.placeholder')}
+        {!overridden && !value && <span className="ml-1 text-xs font-normal">{t('summary.callsign.noStation')}</span>}
       </button>
     );
   }
@@ -664,7 +699,7 @@ function EditableCallsign({
           }
           if (e.key === 'Escape') stopEdit();
         }}
-        className="h-full w-40 rounded-[6px] border border-black/10 bg-transparent px-2 font-mono text-2xl leading-[inherit] outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/15"
+        className="h-full w-40 rounded-panel border border-black/10 bg-transparent px-2 font-mono text-2xl leading-[inherit] outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/15"
       />
       <Button
         variant="tertiary"
@@ -674,7 +709,7 @@ function EditableCallsign({
           stopEdit();
         }}
       >
-        确定
+        {t('common.confirm')}
       </Button>
     </span>
   );

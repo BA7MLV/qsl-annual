@@ -34,12 +34,6 @@
   overflow: hidden;
   text-align: center;
 }
-.radio-intro .station-mark {
-  position: absolute;
-  top: 24px;
-  left: clamp(20px, 3.6vw, 68px);
-  opacity: calc(1 - var(--exit));
-}
 .radio-intro canvas {
   position: absolute;
   inset: 0;
@@ -65,9 +59,6 @@
 .radio-start:hover { color: var(--ink); }
 .radio-start svg { color: var(--ink); animation: radio-down 2s ease-in-out infinite; }
 @keyframes radio-down { 50% { transform: translateY(6px); } }
-@media (max-width: 640px) {
-  .radio-intro .station-mark { top: 19px; }
-}
 @media (prefers-reduced-motion: reduce) {
   .radio-start svg { animation: none; }
 }
@@ -125,7 +116,7 @@
 .flight-hours { opacity: var(--hours, 0); transform: scale(calc(.74 + .26 * var(--hours, 0))); }
 .flight-bands { opacity: var(--bands, 0); transform: rotate(calc((var(--bands, 0) - 1) * 65deg)); }
 .band-key { display: flex; gap: 18px; }
-.band-key span::before { content: ''; display: inline-block; margin-right: 6px; border-radius: 50%; width: 9px; height: 9px; background: #2687ff; }
+.band-key span::before { content: ''; display: inline-block; margin-right: 6px; border-radius: 50%; corner-shape: round; width: 9px; height: 9px; background: #2687ff; }
 .band-key span:nth-child(2)::before { background: #805aff; }
 .band-key span:nth-child(3)::before { background: #11b8cd; }
 .sat-orbit {
@@ -133,6 +124,7 @@
   inset: 10%;
   border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
   border-radius: 50%;
+  corner-shape: round;
   transform: rotate(var(--orbit, 0deg));
   opacity: var(--sat, 0);
 }
@@ -163,6 +155,7 @@
   left: 55%;
   top: 8%;
   border-radius: 50%;
+  corner-shape: round;
   opacity: var(--moon, 0);
   transform: translate(calc(65% * (1 - var(--moon, 0))), calc(-38% * (1 - var(--moon, 0)))) rotate(calc(35deg * (1 - var(--moon, 0))));
   box-shadow: 0 8px 50px #181d3522;
@@ -193,12 +186,12 @@
 .flight-metric span { font-size: clamp(18px, 1.8vw, 32px); color: var(--ink); margin-left: 12px; white-space: nowrap; }
 .flight-chapter p { max-width: 24em; line-height: 1.8; font-size: clamp(15px, 1.2vw, 21px); color: var(--muted); }
 .flight-detail { display: inline-block; margin-top: 18px; font-size: 14px; color: var(--accent); }
-.flight-finish { margin-top: 26px; padding: 14px 24px; border-radius: 40px; gap: 20px; color: white; background: #0071e3; font-size: 15px; font-weight: 600; }
+.flight-finish { margin-top: 26px; padding: 14px 24px; border-radius: var(--r-pill); corner-shape: round; gap: 20px; color: white; background: #0071e3; font-size: 15px; font-weight: 600; }
 .flight-finish:hover { background: #0077ed; }
 .flight-stage nav { flex-direction: column; gap: 0; padding-bottom: max(3vh, env(safe-area-inset-bottom)); }
 .flight-links { display: flex; align-items: center; }
 .flight-links button { display: grid; place-items: center; width: 26px; height: 32px; }
-.flight-links span { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); opacity: .2; }
+.flight-links span { display: block; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--ink); opacity: .2; }
 .flight-links button[aria-current] span, .flight-links button:hover span { opacity: 1; }
 .flight-next:hover, #skip-story:hover { color: var(--accent); }
 @media (min-width: 761px) and (max-height: 720px) {
@@ -245,4 +238,133 @@
   .flight-stage .station-mark { font-size: 10px; }
   .flight-stage .station-mark svg { display: none; }
   #skip-story { font-size: 10px; }
+}
+
+.buddy-earth {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--accent);
+  font: 700 min(1.2vw, 1.66svh) / 1 ui-monospace, Menlo, monospace;
+  white-space: pre;
+}
+.buddy-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 24px;
+  max-width: 100%;
+  color: var(--ink);
+  border-radius: 12px;
+  touch-action: manipulation;
+}
+.buddy-print {
+  position: relative;
+  display: block;
+  width: clamp(96px, 11vw, 162px);
+  min-width: 0;
+  background: var(--tint);
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent), 0 6px 20px #12347518;
+  overflow: hidden;
+}
+.buddy-print canvas { display: block; width: 100%; height: auto; }
+.buddy-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 21px;
+  color: white;
+  background: #0071e3;
+  font-size: 15px;
+  font-weight: 600;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+}
+.buddy-card:hover .buddy-action { background: #0077ed; }
+.buddy-clap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+.buddy-clap svg {
+  width: 19%;
+  height: auto;
+  fill: var(--tint);
+  stroke-width: 1.6;
+  transform: rotate(12deg);
+}
+.buddy-clap svg + svg { scale: -1 1; }
+.buddy-clap span { position: absolute; top: 4%; font-size: 15px; }
+@media (prefers-reduced-motion: no-preference) {
+  .buddy-card[data-state="clap"] .buddy-print { animation: buddy-impact 560ms ease-out; }
+  .buddy-clap svg { animation: buddy-palm 560ms ease-in-out; }
+  .buddy-clap span { animation: buddy-spark 560ms ease-out; }
+}
+@keyframes buddy-palm {
+  0% { transform: translate(-94%, 40%) rotate(-32deg); }
+  39% { transform: translate(13%, -4%) rotate(12deg); }
+  53% { transform: translate(9%, -3%) rotate(10deg); }
+  100% { transform: translate(-42%, 8%) rotate(-6deg); }
+}
+@keyframes buddy-impact {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(.97); }
+  50% { transform: scale(1.04); }
+}
+@keyframes buddy-spark {
+  0%, 33% { opacity: 0; transform: scale(.1); }
+  48% { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 0; transform: translateY(-45%) scale(.8); }
+}
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .buddy-earth { font-size: min(2.1vw, .94svh); }
+  .buddy-card { margin: 18px auto 0; gap: 12px; }
+  .buddy-action { font-size: 14px; padding: 10px 16px; }
+}
+@media (max-height: 720px) and (max-width: 760px) {
+  .buddy-earth { font-size: .7svh; }
+}
+@media (max-width: 350px) {
+  .buddy-card { flex-direction: column; }
+}
+
+/* A translucent arc travels over the visible cards. Only its transform and
+   opacity change, so the text underneath stays sharp and stationary. */
+.summary-halo {
+  position: fixed;
+  inset: 56px 0 0;
+  margin-inline: auto;
+  max-width: 72rem;
+  border-radius: var(--r-panel);
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 20;
+  mask-image: linear-gradient(transparent, black 12%, black 89%, transparent),
+    linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+  mask-composite: intersect;
+}
+.summary-wave {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 76% 84% at 50% 100%,
+    transparent 59%, rgb(87 94 232 / 6%) 77%, rgb(51 138 255 / 15%) 90%,
+    rgb(77 200 255 / 24%) 96%, rgb(255 255 255 / 68%) 98%,
+    rgb(43 142 255 / 20%) 99%, rgb(73 155 255 / 6%) 103%, transparent 111%);
+  animation: summary-sweep 960ms cubic-bezier(.24,.56,.4,1) both;
+}
+.dark .summary-halo { opacity: .64; }
+@keyframes summary-sweep {
+  from { transform: translateY(88%); opacity: 0; }
+  19% { opacity: 1; }
+  60% { opacity: .85; }
+  to { transform: translateY(-82%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .summary-halo { display: none; }
 }

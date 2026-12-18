@@ -6,13 +6,15 @@ import { FlightStage, chapterMotion, flightGlobe } from '../../components/Journe
 import { ease, journeyFrames, spaceSteps } from '../journey';
 import type { BadgeSet, YearStats } from '../types';
 import { stepAt } from './story';
+import { LANG_TAG, t } from '../../i18n';
+import type { Lang } from '../../i18n';
 
 const width = 1440,
   height = 810;
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
 // A real 16:9 viewport keeps the desktop vw/svh rules even on portrait phones.
-async function layout(stats: YearStats, badges: BadgeSet, dark: boolean, ratio: number, signal: AbortSignal) {
+async function layout(stats: YearStats, badges: BadgeSet, dark: boolean, ratio: number, signal: AbortSignal, lang: Lang) {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.inert = true;
@@ -38,7 +40,9 @@ async function layout(stats: YearStats, badges: BadgeSet, dark: boolean, ratio: 
       }).join('\n') +
       '\nhtml,body{overflow:hidden} #skip-story,.flight-next,.flight-finish {visibility:hidden}';
     doc.head.append(style);
-    flushSync(() => root.render(<FlightStage stats={stats} badges={badges} />));
+    // 视频里的章节文字跟随当前语言；iframe 是独立文档，先把 <html lang> 设好
+    doc.documentElement.lang = LANG_TAG[lang] ?? lang;
+    flushSync(() => root.render(<FlightStage stats={stats} badges={badges} lang={lang} />));
     await doc.fonts.ready;
     await nextFrame();
     signal.throwIfAborted();
@@ -104,13 +108,14 @@ export async function createRenderer(
   badges: BadgeSet,
   dark: boolean,
   signal: AbortSignal,
+  lang: Lang = 'zh',
 ) {
   const c = canvas.getContext('2d', { alpha: false });
-  if (!c) throw new Error('当前设备无法创建视频画布。');
+  if (!c) throw new Error(t(lang, 'reel.error.canvas'));
   const ratio = canvas.width / width;
   await nextFrame();
   signal.throwIfAborted();
-  const art = await layout(stats, badges, dark, ratio, signal);
+  const art = await layout(stats, badges, dark, ratio, signal, lang);
   signal.throwIfAborted();
   const { box, ink, accent, layers, dotBoxes, hours, bands, satellite, moon, backdrop } = art;
   const hasBird = badges.all.some(b => b.id === 'coo');
@@ -121,11 +126,11 @@ export async function createRenderer(
   const opts = { alpha: true, antialias: true, depth: false };
   const context = globeCanvas.getContext('webgl2', opts) || globeCanvas.getContext('webgl', opts);
   if (!context || !('isContextLost' in context))
-    throw new Error('视频需要 WebGL 地球。请开启浏览器硬件加速后重试。');
+    throw new Error(t(lang, 'reel.error.webgl'));
   const globe = flightGlobe(globeCanvas, frames(0), dark, Math.round(box.width), ratio);
   signal.addEventListener('abort', () => globe.destroy(), { once: true });
   const draw = (seconds: number) => {
-    if (context.isContextLost()) throw new Error('地球渲染已中断，请重新打开视频面板。');
+    if (context.isContextLost()) throw new Error(t(lang, 'reel.error.cutoff'));
     const step = stepAt(seconds, last);
     const index = Math.round(step);
     const show = (i: number) => ease(1 - Math.abs(step - i));

@@ -1,9 +1,13 @@
 import { forwardRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { useI18n, t, isChinese } from '../i18n';
+import type { Lang } from '../i18n';
+import { DICTS } from '../i18n';
 import { dateCn, fmtKm, fmtNumber } from '../lib/format';
 import { siteUrl } from '../lib/qrcode';
+import { countryName } from '../i18n/country';
 import { continentName } from '../lib/stats';
-import type { BadgeSet, YearStats } from '../lib/types';
+import type { BadgeSet, BadgeRuleResult, YearStats } from '../lib/types';
 import { QrCode } from './QrCode';
 
 /** 设计稿宽度：预览靠等比缩放，导出靠 pixelRatio，卡内字号与内边距始终按这个宽度排 */
@@ -12,7 +16,40 @@ export const POSTER_WIDTH = 800;
 /** 卡片高宽比（高 / 宽）：8:5 横版，横向铺开能一次放下整年的内容 */
 export const POSTER_ASPECT = 5 / 8;
 
-const label = 'text-[10px] leading-none opacity-55';
+const label = 'text-[10px] font-medium leading-[12px] opacity-65';
+
+type Vars = Record<string, string | number>;
+/** 与 useI18n().t 同签名，让各小格也能拿到它，不必层层透传 lang */
+type Translate = (key: string, vars?: Vars) => string;
+
+/**
+ * 称号文字来自 `lib/badges.ts`（不属于海报模块，暂不在翻译范围内）。
+ * 翻译字典里已经有这条称号（中文原文完全一致）时用译文，否则保持原样。
+ */
+function badgeText(tr: Translate, lang: Lang, text: string): string {
+  for (const [key, value] of Object.entries(DICTS[lang])) {
+    if (key.startsWith('badges.') && value === text) {
+      const hit = tr(key);
+      if (hit !== key) return hit;
+    }
+  }
+  return text;
+}
+
+const badgeTitle = (tr: Translate, lang: Lang, b: BadgeRuleResult) => badgeText(tr, lang, b.title);
+
+/**
+ * 副称号的一行小字（"活跃 30 天，123 次通联" 这类）由 badges.ts 拼好，
+ * 英文/日文下会撑出 9px 的格子：只收数字，丢掉「天 / 次通联」这类量词。
+ * 中文（简体 / 繁體）的格子放得下，保持原样。
+ */
+function badgeShort(tr: Translate, lang: Lang, b: BadgeRuleResult): string {
+  const text = badgeText(tr, lang, b.short);
+  if (isChinese(lang)) return text;
+  return text
+    .replace(/(\d[\d,.]*)\s*(次通联|次|天|颗|个网格|个月|年)/g, '$1')
+    .replace(/[\s,，、]*$/, '');
+}
 
 /** 月份日（11/28） */
 function mmdd(yyyymmdd: string | null | undefined): string {
@@ -21,12 +58,12 @@ function mmdd(yyyymmdd: string | null | undefined): string {
 }
 
 function Tile({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={['share-tile rounded-[12px] px-3 py-2.5', className].join(' ')}>{children}</div>;
+  return <div className={['share-tile rounded-tile px-3 py-2.5', className].join(' ')}>{children}</div>;
 }
 
 function Kpi({ label: text, value, tone = '' }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="share-tile min-w-0 rounded-[12px] px-3 py-2">
+    <div className="share-tile min-w-0 rounded-tile px-3 py-2">
       <div className={label}>{text}</div>
       <div className={['tnum mt-1 truncate text-[20px] font-bold leading-tight tracking-tight', tone].join(' ')}>{value}</div>
     </div>
@@ -40,7 +77,7 @@ function BarRow({
   nameMono = true,
   width,
   value,
-  valueClass = 'w-11',
+  valueClass = 'w-9',
   tail,
 }: {
   name: ReactNode;
@@ -53,11 +90,11 @@ function BarRow({
   tail?: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2 text-[10px] leading-none">
+    <div className="flex min-w-0 items-center gap-1 text-[10px] leading-[11px]">
       <span
         className={[
-          'shrink-0 truncate',
-          nameMono ? 'font-mono font-semibold opacity-75' : 'font-sans opacity-80',
+          'min-w-0 truncate',
+          nameMono ? 'font-mono font-semibold opacity-75' : 'opacity-80',
           nameClass,
         ].join(' ')}
       >
@@ -66,19 +103,20 @@ function BarRow({
       <div className="share-track h-1.5 min-w-0 flex-1 overflow-hidden rounded-full">
         <div className="share-bar h-full rounded-full" style={{ width }} />
       </div>
-      <span className={['tnum shrink-0 text-right font-mono opacity-75', valueClass].join(' ')}>{value}</span>
+      <span className={['tnum shrink-0 truncate text-right opacity-75', valueClass].join(' ')}>{value}</span>
       {tail}
     </div>
   );
 }
 
 /** 小格子：标签 / 数值 / 一行补充 */
-function Fact({ label: text, value, sub, tone = '' }: { label: string; value: string; sub: string; tone?: string }) {
+function Fact({ label, value, sub, tone = '' }: { label: string; value: string; sub: string; tone?: string }) {
   return (
-    <div className="min-w-0">
-      <div className={['truncate text-[9px] leading-none opacity-55', ''].join(' ')}>{text}</div>
-      <div className={['tnum mt-1 truncate text-[13px] font-bold leading-tight tracking-tight', tone].join(' ')}>{value}</div>
-      <div className="mt-0.5 truncate text-[9px] leading-none opacity-55">{sub}</div>
+    <div className="grid min-w-0 content-center gap-px">
+      <div className="truncate text-[9px] font-medium leading-[12px] opacity-70">{label}</div>
+      <div className={`tnum truncate font-bold leading-[17px] tracking-tight ${tone}`}
+        style={{ fontSize: value.length > 9 ? 10 : 13 }}>{value}</div>
+      <div className="truncate text-[9px] leading-[12px] opacity-60">{sub}</div>
     </div>
   );
 }
@@ -113,7 +151,24 @@ export const Poster = forwardRef<
     year: number;
   }
 >(function Poster({ stats, badges, year }, ref) {
+  const { lang } = useI18n();
+  const tr: Translate = (key, vars) => t(lang, key, vars);
   const shareUrl = siteUrl();
+
+  // 英文 / 日文的标题、大洲名、国家名都比中文长；按语言微调字号与列宽，中文（简繁）版式保持原样
+  const wide = lang === 'en' || lang === 'ja';
+  /** 标签 / 大洲名的字号 */
+  const tagSize = lang === 'ja' ? 'text-[9px]' : lang === 'en' ? 'text-[9.5px]' : 'text-[10px]';
+  const modeNameClass = wide ? 'w-[44px]' : 'w-[34px]';
+  const modeValueClass = 'w-[70px]';
+  const countryNameClass = wide ? 'w-[102px] text-[9px]' : 'w-[92px]';
+  const peakSub = tr(wide ? 'poster.fact.peak.sub.short' : 'poster.fact.peak.sub', { n: fmtNumber(stats.peak.count) });
+  const buddySub = !stats.buddy
+    ? tr('poster.fact.buddy.none')
+    : tr(wide ? 'poster.fact.buddy.sub.short' : 'poster.fact.buddy.sub', { n: stats.buddy.count, days: stats.buddy.days });
+  const dxccSub = tr('poster.fact.dxcc.sub.short', { n: fmtNumber(stats.dxccCount) });
+  const weekendSub = tr(wide ? 'poster.fact.weekend.sub.short' : 'poster.fact.weekend.sub');
+  const morningSub = tr(wide ? 'poster.fact.morning.sub.short' : 'poster.fact.morning.sub');
 
   const palette = {
     '--share-bg': '#FFFFFF',
@@ -135,110 +190,132 @@ export const Poster = forwardRef<
   const topGrids = stats.gridPoints.slice(0, 4);
   const maxGrid = Math.max(1, ...stats.gridPoints.map((g) => g.count));
   const groupTotal = Math.max(1, ...Object.values(stats.modeGroups));
+  // 日文的「デジタル」超出条名宽度，条名统一用短标签；中文与英文的短标签与正式名一致
   const modeGroups: { label: string; value: number }[] = [
-    { label: '数字', value: stats.modeGroups.DATA },
+    { label: tr('poster.mode.data.short'), value: stats.modeGroups.DATA },
     { label: 'CW', value: stats.modeGroups.CW },
-    { label: '话务', value: stats.modeGroups.PHONE },
-    { label: '其他', value: stats.modeGroups.OTHER },
+    { label: tr('poster.mode.phone.short'), value: stats.modeGroups.PHONE },
+    { label: tr('poster.mode.other.short'), value: stats.modeGroups.OTHER },
   ];
   // 仅展示实际解锁的副称号
   const subs = badges.all.slice(1, 4);
-  const topModes = stats.modes.slice(0, 2).map((m) => `${m.label} ${Math.round(m.share)}%`).join(' · ');  const peakHour = String(stats.night.peakHour).padStart(2, '0');
-  const continents = stats.continents.map(continentName);
+  const topModes = stats.modes.slice(0, 2).map((m) => `${m.label} ${Math.round(m.share)}%`).join(', ');
+  const peakHour = String(stats.night.peakHour).padStart(2, '0');
+  const continents = stats.continents.map((c) => continentName(c, lang));
+  const call = stats.callsign || 'HAM';
 
   // 足迹：网格一定有；卫星 / 月球反射只在本年真的通过时出现
   const footprint: { label: string; value: string; mono?: boolean }[] = [
-    { label: '通联网格', value: fmtNumber(stats.grids.count) },
-    { label: '我的网格', value: stats.myGrid || '—', mono: true },
-    { label: '年度覆盖', value: `${Math.round((stats.activeDays / 365) * 100)}%` },
+    { label: tr('poster.footprint.grids'), value: fmtNumber(stats.grids.count) },
+    { label: tr('poster.footprint.myGrid'), value: stats.myGrid || '—', mono: true },
+    { label: tr('poster.footprint.coverage'), value: `${Math.round((stats.activeDays / 365) * 100)}%` },
   ];
   if (stats.satellites.count > 0) {
-    footprint.push({ label: '卫星通联', value: `${fmtNumber(stats.satellites.count)} 次` });
+    footprint.push({
+      label: tr('poster.footprint.sat'),
+      value: wide ? fmtNumber(stats.satellites.count) : tr('poster.footprint.sat.value', { n: fmtNumber(stats.satellites.count) }),
+    });
   }
 
   return (
     <div
       ref={ref}
       className={[
-        'share-poster aspect-[8/5] overflow-hidden rounded-[24px] border p-4',
+        'share-poster aspect-[8/5] overflow-hidden rounded-card border p-4',
         'border-[var(--share-border)] bg-[var(--share-bg)] text-[var(--share-fg)]',
       ].join(' ')}
       // 版式固定按 800 宽排；预览由外层 transform 缩放，卡片自身永远不跟着变窄，
       // 否则格子会被挤得换行（列数与字号都是按 800 宽定的）。
-      style={{ width: POSTER_WIDTH, fontFamily: 'inherit', ...palette }}
+      style={{ width: POSTER_WIDTH, ...palette }}
     >
       <div className="flex h-full flex-col">
-        {/* 卡头：年份 + 通联区间 + 一句话总览，右侧呼号（Times New Roman 斜体） */}
-        <div className="flex shrink-0 items-end justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-2 text-[11px] leading-none">
-              <span className="font-semibold tracking-tight opacity-70">{year} 年度电波总结</span>
+        {/* 卡头：年份 + 通联区间 + 一句话总览，右侧呼号和二维码 */}
+        <div className="flex h-[52px] shrink-0 items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2 text-[11px] leading-tight">
+              <span className="font-semibold tracking-tight opacity-70">{tr('poster.title', { year })}</span>
               {stats.firstDate && (
                 <span className="font-mono opacity-55">
                   {mmdd(stats.firstDate)} — {mmdd(stats.lastDate)}
                 </span>
               )}
             </div>
-            <h2 className="mt-1 truncate text-[22px] font-bold leading-tight tracking-tight">
-              电波覆盖了 <span className="tnum text-[#0A84FF]">{stats.continents.length}</span> 个大洲，抵达{' '}
-              <span className="tnum text-[#0A84FF]">{stats.dxccCount}</span> 个 DXCC 实体
+            <h2 className="mt-1 truncate text-[21px] font-bold leading-tight tracking-tight">
+              {tr('poster.headline.pre')}
+              <span className="tnum text-[#0A84FF]">{stats.continents.length}</span>
+              {tr('poster.headline.mid')}
+              <span className="tnum text-[#0A84FF]">{stats.dxccCount}</span>
+              {tr('poster.headline.post')}
             </h2>
           </div>
-          <span className="share-call shrink-0 text-[30px]" style={{ paddingLeft: 2, paddingRight: 2 }}>
-            {stats.callsign || 'HAM'}
+          <span className="share-call max-w-[190px] truncate" style={{ fontSize: Math.max(12, Math.min(30, 300 / call.length)) }}>
+            {call}
           </span>
+          <div className="shrink-0 bg-white">
+            <QrCode size={52} />
+          </div>
         </div>
 
         <div className="mt-2 grid min-h-0 flex-1 grid-cols-12 grid-rows-[164px_minmax(0,1fr)] gap-2">
           {/* 年度称号 + 覆盖的大洲 */}
-          <div className="col-span-3 flex flex-col rounded-[16px] bg-gradient-to-br from-[#0A84FF] to-[#2E5BFF] px-3.5 py-3 text-white">
+          <div className="col-span-3 flex flex-col rounded-tile bg-gradient-to-br from-[#0A84FF] to-[#2E5BFF] px-3.5 py-3 text-white">
             <div className="flex items-center gap-2">
               <span className="emoji-sticker shrink-0 text-[26px]">{badges.main.icon}</span>
               <div className="min-w-0">
-                <div className="text-[10px] font-medium leading-none text-white/75">年度称号</div>
-                <div className="mt-0.5 truncate text-[17px] font-bold leading-tight tracking-tight">{badges.main.title}</div>
+                <div className={['font-medium leading-none text-white/75', tagSize].join(' ')}>{tr('poster.badge.label')}</div>
+                <div className="mt-0.5 line-clamp-2 text-[15px] font-bold leading-tight tracking-tight">
+                  {badgeTitle(tr, lang, badges.main)}
+                </div>
               </div>
             </div>
-            <div className="mt-1.5 truncate text-[10px] leading-none text-white/80">{badges.main.short}</div>
+            <div className={['mt-1.5 truncate leading-none text-white/80', tagSize].join(' ')}>
+              {badgeShort(tr, lang, badges.main)}
+            </div>
             {continents.length ? (
               <div className="mt-auto flex flex-wrap gap-1">
                 {continents.map((c) => (
-                  <span key={c} className="rounded-full bg-white/20 px-1.5 py-[4px] text-[10px] font-medium leading-none">
+                  <span
+                    key={c}
+                    className={['rounded-full bg-white/20 px-1.5 py-[4px] font-medium leading-none', tagSize].join(' ')}
+                  >
                     {c}
                   </span>
                 ))}
                 <span
                   className={[
-                    'tnum rounded-full px-1.5 py-[4px] text-[10px] font-semibold leading-none',
+                    'tnum whitespace-nowrap rounded-full px-1.5 py-[4px] font-semibold leading-none',
+                    tagSize,
                     continents.length >= 6 ? 'bg-white text-[#0A84FF]' : 'bg-white/15 text-white',
                   ].join(' ')}
                 >
-                  {continents.length >= 6 ? 'WAC 全洲达成' : `${continents.length} / 6 大洲`}
+                  {continents.length >= 6 ? tr('poster.wac.done') : tr('poster.wac.partial', { n: continents.length })}
                 </span>
               </div>
             ) : (
-              <div className="mt-auto text-[10px] leading-none text-white/75">日志里没有 CONT 字段</div>
+              <div className={['mt-auto leading-[1.15] text-white/75', tagSize].join(' ')}>{tr('poster.noCont')}</div>
             )}
           </div>
 
           <div className="col-span-9 flex min-h-0 flex-col gap-2">
             {/* 五个核心数字 */}
             <div className="grid grid-cols-5 gap-2">
-              <Kpi label="总通联 QSO" value={fmtNumber(stats.qsoTotal)} />
-              <Kpi label="已确认 QSL" value={fmtNumber(stats.qslTotal)} tone="text-emerald-500" />
-              <Kpi label="确认率" value={`${stats.qslRate.toFixed(1)}%`} />
-              <Kpi label="已确认 DXCC" value={fmtNumber(stats.dxccConfirmed)} />
-              <Kpi label="活跃天数" value={String(stats.activeDays)} />
+              <Kpi label={tr('poster.kpi.qso')} value={fmtNumber(stats.qsoTotal)} />
+              <Kpi label={tr('poster.kpi.qsl')} value={fmtNumber(stats.qslTotal)} tone="text-emerald-500" />
+              <Kpi label={tr('poster.kpi.rate')} value={`${stats.qslRate.toFixed(1)}%`} />
+              <Kpi label={tr('poster.kpi.dxcc')} value={fmtNumber(stats.dxccConfirmed)} />
+              <Kpi label={tr('poster.kpi.days')} value={String(stats.activeDays)} />
             </div>
 
             {/* 各频段：条长按 QSO，右侧绿色是确认率；右下角补上 24 小时分布 */}
             <Tile className="flex min-h-0 flex-1 items-center gap-4 px-3">
-              <div className="min-w-0 flex-1 self-stretch py-2.5">
+              <div className="min-w-0 flex-1 self-center">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className={label}>各频段 QSO 与确认率</span>
-                  <span className="shrink-0 text-[10px] leading-none opacity-55">{stats.bands.length} 个频段</span>
+                  <span className={[label, wide ? 'truncate' : ''].filter(Boolean).join(' ')}>{tr('poster.bands.title')}</span>
+                  <span className="shrink-0 whitespace-nowrap text-[10px] leading-[12px] opacity-55">
+                    {tr('poster.bands.count', { n: stats.bands.length })}
+                  </span>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
                   {bands.map((b) => (
                     <BarRow
                       key={b.band}
@@ -250,11 +327,13 @@ export const Poster = forwardRef<
                   ))}
                 </div>
               </div>
-              <div className="flex w-[236px] shrink-0 flex-col self-stretch justify-center">
-                <div className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[10px] leading-none">
-                  <span className={label}>24 小时分布</span>
+              <div className="flex w-[218px] shrink-0 flex-col self-stretch justify-center">
+                <div className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[10px] leading-[12px]">
+                  <span className={label}>{tr('poster.hours.title')}</span>
                   <span className="shrink-0 whitespace-nowrap opacity-70">
-                    最活跃 <span className="tnum font-semibold">{peakHour}:00</span> · 深夜{' '}
+                    {tr('poster.hours.pre')}
+                    <span className="tnum font-semibold">{peakHour}:00</span>
+                    {tr('poster.hours.mid')}
                     <span className="tnum font-semibold">{stats.night.share.toFixed(0)}%</span>
                   </span>
                 </div>
@@ -265,33 +344,32 @@ export const Poster = forwardRef<
             </Tile>
           </div>
 
-          {/* 模式 + 常用模式 + 24 小时分布 */}
           {/* 模式分布 + 常用模式 + 网格榜单 */}
           <Tile className="col-span-3 flex min-h-0 flex-col">
             <div>
-              <div className={label}>模式分布</div>
-              <div className="mt-2 space-y-1.5">
+              <div className={label}>{tr('poster.modes.title')}</div>
+              <div className="mt-1.5 space-y-1">
                 {modeGroups.map((g) => (
                   <BarRow
                     key={g.label}
                     name={g.label}
-                    nameClass="w-7"
+                    nameClass={modeNameClass}
                     width={`${Math.round((g.value / groupTotal) * 100)}%`}
                     value={`${fmtNumber(g.value)} ${Math.round((g.value / Math.max(1, stats.qsoTotal)) * 100)}%`}
-                    valueClass="w-[74px]"
+                    valueClass={modeValueClass}
                   />
                 ))}
               </div>
             </div>
-            <div className="share-rule mt-auto flex items-baseline gap-1 border-t pt-1.5 text-[10px] leading-none">
-              <span className="shrink-0 opacity-55">常用模式</span>
-              <span className="min-w-0 truncate font-mono font-semibold">{topModes || '—'}</span>
+            <div className="share-rule mt-1.5 flex items-baseline gap-1 border-t pt-1.5 text-[10px] leading-[12px]">
+              <span className="shrink-0 opacity-55">{tr('poster.topModes')}</span>
+              <span className="min-w-0 truncate font-semibold">{topModes || '—'}</span>
             </div>
-            <div className="mt-2.5 min-h-0 flex-1">
+            <div className="mt-2 min-h-0 flex-1">
               {topGrids.length ? (
                 <>
-                  <div className={label}>通得最多的网格</div>
-                  <div className="mt-1.5 space-y-1.5">
+                  <div className={label}>{tr('poster.grids.title')}</div>
+                  <div className="mt-1.5 space-y-1">
                     {topGrids.map((g) => (
                       <BarRow
                         key={g.grid}
@@ -306,8 +384,8 @@ export const Poster = forwardRef<
                 </>
               ) : (
                 <>
-                  <div className={label}>通联网格</div>
-                  <div className="mt-1.5 text-[10px] leading-none opacity-55">日志里没有对方的网格字段</div>
+                  <div className={label}>{tr('poster.footprint.grids')}</div>
+                  <div className="mt-1.5 text-[10px] leading-[1.25] opacity-55">{tr(wide ? 'poster.grids.empty.short' : 'poster.grids.empty')}</div>
                 </>
               )}
             </div>
@@ -316,14 +394,14 @@ export const Poster = forwardRef<
           {/* 国家 / 地区榜单 + 网格榜单 + 太空足迹 */}
           <Tile className="col-span-3 flex min-h-0 flex-col">
             <div>
-              <div className={label}>通联最多的国家 / 地区</div>
+              <div className={label}>{tr('poster.countries.title')}</div>
               {countries.length ? (
-                <div className="mt-2 space-y-1.5">
+                <div className="mt-1.5 space-y-1">
                   {countries.map((c) => (
                     <BarRow
                       key={c.country}
-                      name={c.country}
-                      nameClass="w-[96px] font-sans font-normal opacity-80"
+                      name={countryName(c.country, lang)}
+                      nameClass={countryNameClass}
                       nameMono={false}
                       width={`${Math.round((c.count / maxCountry) * 100)}%`}
                       value={fmtNumber(c.count)}
@@ -332,102 +410,98 @@ export const Poster = forwardRef<
                   ))}
                 </div>
               ) : (
-                <div className="mt-2 text-[10px] leading-none opacity-55">日志缺少 COUNTRY 字段</div>
+                <div className="mt-2 text-[10px] leading-[1.25] opacity-55">{tr(wide ? 'poster.countries.empty.short' : 'poster.countries.empty')}</div>
               )}
             </div>
-            <div className="share-rule mt-auto border-t pt-1.5 text-[10px] leading-none">
+            <div className="share-rule mt-auto border-t pt-1.5 text-[10px] leading-[12px]">
               {stats.satellites.count > 0 ? (
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="opacity-55">卫星通联</span>
+                <div className="flex flex-col gap-1">
+                  <span className="opacity-65">{tr('poster.sat.label')}</span>
                   <span className="tnum truncate font-semibold">
-                    {fmtNumber(stats.satellites.count)} 次 · {stats.satellites.names.length} 颗
-                    {(stats.emeCount ?? 0) > 0 ? ` · EME ${fmtNumber(stats.emeCount ?? 0)} 次` : ''}
+                    {tr('poster.sat.value', { qso: fmtNumber(stats.satellites.count), names: stats.satellites.names.length })}
+                    {(stats.emeCount ?? 0) > 0 && tr('poster.sat.eme', { n: fmtNumber(stats.emeCount ?? 0) })}
                   </span>
                 </div>
               ) : (
-                <div className="opacity-55">本年没有卫星与月球反射通联</div>
+                <div className="truncate opacity-55">{tr(wide ? 'poster.sat.none.short' : 'poster.sat.none')}</div>
               )}
             </div>
           </Tile>
 
           {/* 年度高光：六格事实 */}
           <Tile className="col-span-3 flex min-h-0 flex-col justify-center">
-            <div className={label}>年度高光</div>
-            <div className="mt-2.5 grid flex-1 grid-cols-2 content-center gap-x-3 gap-y-2.5">
-              <Fact label="最忙碌的一天" value={dateCn(stats.peak.date)} sub={`单日 ${fmtNumber(stats.peak.count)} 次`} />
+            <div className={label}>{tr('poster.highlights')}</div>
+            <div className="mt-1 grid min-h-0 flex-1 grid-cols-2 grid-rows-3 gap-x-2 gap-y-1">
+              <Fact label={tr('poster.fact.peak')} value={dateCn(stats.peak.date, lang)} sub={peakSub} />
+              <Fact label={tr('poster.fact.buddy')} value={stats.buddy?.call ?? '—'} sub={buddySub} />
               <Fact
-                label="年度电波老友"
-                value={stats.buddy?.call ?? '—'}
-                sub={stats.buddy ? `${stats.buddy.count} 次 · ${stats.buddy.days} 天` : '没有重复通联'}
-              />
-              <Fact
-                label="最快一次确认"
-                value={stats.fastQsl ? (stats.fastQsl.days === 0 ? '当天' : `${stats.fastQsl.days} 天`) : '—'}
-                sub={stats.fastQsl ? stats.fastQsl.call : '没有确认记录'}
+                label={tr('poster.fact.fastest')}
+                value={
+                  stats.fastQsl
+                    ? stats.fastQsl.days === 0
+                      ? tr('poster.fact.fastest.today')
+                      : tr('poster.fact.fastest.days', { n: stats.fastQsl.days })
+                    : '—'
+                }
+                sub={stats.fastQsl ? stats.fastQsl.call : tr('poster.fact.fastest.none')}
                 tone="text-emerald-600"
               />
-              <Fact
-                label="确认的 DXCC"
-                value={fmtNumber(stats.dxccConfirmed)}
-                sub={`共点亮 ${fmtNumber(stats.dxccCount)} 个实体`}              />
-              <Fact label="周末占比" value={`${stats.weekendShare.toFixed(0)}%`} sub="周末完成的通联" />
-              <Fact label="清晨 05–08" value={`${stats.morning.share.toFixed(0)}%`} sub="清晨完成的通联" />
+              <Fact label={tr('poster.fact.dxcc')} value={fmtNumber(stats.dxccConfirmed)} sub={dxccSub} />
+              <Fact label={tr('poster.fact.weekend')} value={`${stats.weekendShare.toFixed(0)}%`} sub={weekendSub} />
+              <Fact label={tr('poster.fact.morning')} value={`${stats.morning.share.toFixed(0)}%`} sub={morningSub} />
             </div>
           </Tile>
 
-          {/* ODX + 足迹 + 二维码 */}
+          {/* ODX + 足迹 */}
           <div className="col-span-3 flex min-h-0 flex-col gap-2">
             <Tile className="flex min-h-0 flex-1 flex-col justify-center">
-              <div className={label}>最远通联 ODX</div>
+              <div className={label}>{tr('poster.odx.title')}</div>
               {stats.odx ? (
                 <>
-                  <div className="mt-1 flex items-baseline justify-between gap-2">
-                    <span className="truncate font-mono text-[17px] font-bold leading-tight tracking-tight">{stats.odx.call}</span>
+                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="truncate font-mono text-[16px] font-bold leading-tight tracking-tight">{stats.odx.call}</span>
                     <span className="tnum shrink-0 text-[15px] font-bold leading-tight tracking-tight text-[#0A84FF]">
                       {fmtKm(stats.odx.distanceKm)}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-baseline gap-1.5 whitespace-nowrap font-mono text-[10px] leading-none opacity-60">
+                  <div className="mt-1 truncate font-mono text-[10px] leading-tight opacity-60">
                     <span>
                       {stats.odx.band} {stats.odx.mode}
                     </span>
-                    <span className="opacity-50">·</span>
+                    <span className="opacity-50"> / </span>
                     <span className="tnum">{mmdd(stats.odx.date)}</span>
-                    <span className="opacity-50">·</span>
+                    <span className="opacity-50"> / </span>
                     <span>{stats.odx.grid}</span>
                   </div>
                 </>
               ) : (
-                <div className="mt-1 text-[11px] leading-tight opacity-60">日志缺少网格字段，算不出距离</div>
+                <div className="mt-1 text-[11px] leading-tight opacity-60">{tr('poster.odx.empty')}</div>
               )}
             </Tile>
             <Tile className="flex min-h-0 flex-1 items-center gap-2.5 px-2.5 py-2">
               <dl className="min-w-0 flex-1 space-y-1">
                 {footprint.map((f) => (
-                  <div key={f.label} className="flex items-baseline justify-between gap-2 text-[11px] leading-none">
+                  <div key={f.label} className="flex items-baseline justify-between gap-2 text-[11px] leading-tight">
                     <dt className="shrink-0 opacity-55">{f.label}</dt>
                     <dd className={['tnum truncate font-bold', f.mono ? 'font-mono' : ''].join(' ')}>{f.value}</dd>
                   </div>
                 ))}
               </dl>
-              <div className="shrink-0 self-start overflow-hidden rounded-[6px] bg-white p-0.5">
-                <QrCode size={52} />
-              </div>
             </Tile>
           </div>
         </div>
 
         {/* 卡脚：呼号 + 站点 + 副称号 */}
         <div className="share-rule mt-2 flex shrink-0 items-center justify-between gap-3 border-t pt-2">
-          <span className="flex shrink-0 items-baseline gap-1.5">
-            <span className="share-call text-[14px]">{stats.callsign || 'HAM'}</span>
-            <span className="truncate font-mono text-[10px] opacity-55">{shareUrl.replace(/^https?:\/\//, '')}</span>
+          <span className="flex min-w-0 max-w-[42%] items-baseline gap-1.5">
+            <span className="share-call max-w-[65%] truncate text-[14px]">{call}</span>
+            <span className="truncate text-[10px] opacity-60">{shareUrl.replace(/^https?:\/\//, '')}</span>
           </span>
           <span className="flex min-w-0 items-center gap-2 overflow-hidden text-[10px] font-medium opacity-80">
             {subs.map((b) => (
-              <span key={b.id} className="flex shrink-0 items-center gap-1">
+              <span key={b.id} className="flex min-w-0 items-center gap-1">
                 <span className="emoji-sticker text-[11px]">{b.icon}</span>
-                {b.title}
+                <span className="truncate">{badgeTitle(tr, lang, b)}</span>
               </span>
             ))}
           </span>

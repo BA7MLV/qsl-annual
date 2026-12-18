@@ -25,7 +25,7 @@ const UPSTREAM = 'https://lotw.arrl.org/lotwuser/lotwreport.adi';
 interface LotwRequest {
   login?: string;
   password?: string;
-  /** YYYY-MM-DD，取该日期之后 QSO 日期 / QSL 日期的记录 */
+  /** YYYY-MM-DD，UTC 通联起始日 */
   since?: string;
   /** 是否只要已确认（qso_qsl=yes） */
   confirmedOnly?: boolean;
@@ -78,10 +78,9 @@ function buildUpstreamUrl(input: LotwRequest, base: string): URL {
   url.searchParams.set('qso_query', '1');
   url.searchParams.set('qso_qsl', input.confirmedOnly ? 'yes' : 'no');
   url.searchParams.set('qso_withown', 'yes');
-  if (input.since) {
-    url.searchParams.set('qso_qsorxsince', `${input.since} 00:00:00`);
-    url.searchParams.set('qso_qslsince', `${input.since} 00:00:00`);
-  }
+  url.searchParams.set('qso_qsldetail', 'yes');
+  url.searchParams.set('qso_mydetail', 'yes');
+  if (input.since) url.searchParams.set('qso_startdate', input.since);
   for (const [k, v] of Object.entries(input.extra ?? {})) {
     if (/^[a-z0-9_]+$/i.test(k)) url.searchParams.set(k, v);
   }

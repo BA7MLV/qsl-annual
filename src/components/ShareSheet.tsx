@@ -1,3 +1,4 @@
+import { downloadFile } from '../lib/downloadFile';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../store';
@@ -7,6 +8,7 @@ import { renderShareFile } from '../lib/posterImage';
 import { Button } from './Button';
 import { BottomSheet, SHEET_QUERY } from './Sheet';
 import { Download, Share2, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 type FileNavigator = Navigator & {
   canShare?: (data?: ShareData) => boolean;
@@ -24,15 +26,6 @@ function canShareFile(file: File): boolean {
   }
 }
 
-function downloadFile(file: File) {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 /**
  * 分享海报。
  *
@@ -48,6 +41,7 @@ function downloadFile(file: File) {
 export function ShareSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const narrow = useMediaQuery(SHEET_QUERY);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const { t } = useI18n();
 
   // 宽屏弹窗：Esc 关闭，并把焦点落在关闭按钮上（和「构建溯源」一致）。
   // 窄屏交给 BottomSheet 自己处理 Esc、拖拽与遮罩。
@@ -67,7 +61,7 @@ export function ShareSheet({ open, onClose }: { open: boolean; onClose: () => vo
   if (!open) return null;
 
   return narrow ? (
-    <BottomSheet open={open} onClose={onClose} label="分享海报" closeLabel="关闭分享海报">
+    <BottomSheet open={open} onClose={onClose} label={t('share.poster.title')} closeLabel={t('share.poster.close')}>
       <SharePanel narrow />
     </BottomSheet>
   ) : (
@@ -76,7 +70,7 @@ export function ShareSheet({ open, onClose }: { open: boolean; onClose: () => vo
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"
-        aria-label="分享海报"
+        aria-label={t('share.poster.title')}
         onMouseDown={(e) => {
           // 只有点在遮罩本身才关；点卡片内部不穿透
           if (e.target === e.currentTarget) onClose();
@@ -100,6 +94,7 @@ function SharePanel({
   closeRef?: React.MutableRefObject<HTMLButtonElement | null>;
 }) {
   const { stats, badges, year, toast } = useApp();
+  const { t } = useI18n();
 
   /*
    * 导出直接克隆预览这张卡：
@@ -146,8 +141,9 @@ function SharePanel({
     const node = cardRef.current;
     if (!node || !stats || exporting) return;
     setExporting(action);
+    const call = stats.callsign || 'HAM';
     try {
-      const file = await renderShareFile(node, `QSL-Year-${stats.callsign || 'HAM'}-${year}.png`);
+      const file = await renderShareFile(node, `QSL-Year-${call}-${year}.png`);
       if (action === 'download') {
         downloadFile(file);
         return;
@@ -155,19 +151,24 @@ function SharePanel({
       if (canShareFile(file)) {
         await navigator.share({
           files: [file],
-          title: `${year} 年度电波总结`,
-          text: `${stats.callsign || 'HAM'} 的 ${year} 年度业余无线电总结`,
+          title: t('share.poster.shareFileTitle', { year }),
+          text: t('share.poster.meta', { call, year }),
         });
         return;
       }
       // 系统没有分享面板：下载同一张图，用户再从相册发出去
       downloadFile(file);
-      toast('当前浏览器不支持直接分享，图片已开始下载');
+      toast(t('share.poster.unsupported'));
     } catch (err) {
       // 用户在分享面板里点了取消，不算失败
       if (action === 'share' && err instanceof DOMException && err.name === 'AbortError') return;
-      const failure = action === 'download' ? '下载失败' : '分享失败';
-      toast(err instanceof Error ? `${failure}：${err.message}` : `${failure}，可尝试截图保存`, 'error');
+      const failure = t(action === 'download' ? 'share.poster.downloadFail' : 'share.poster.shareFail');
+      toast(
+        err instanceof Error
+          ? t('share.poster.error.detail', { failure, message: err.message })
+          : t('share.poster.error.hint', { failure }),
+        'error',
+      );
     } finally {
       setExporting(null);
     }
@@ -189,11 +190,11 @@ function SharePanel({
       {/* 宽屏标题行：标题 + 关闭按钮，和「构建溯源」弹窗同一套 */}
       {!narrow && (
         <div className="flex shrink-0 items-center justify-between">
-          <span className="text-sm font-semibold tracking-tight">分享海报</span>
+          <span className="text-sm font-semibold tracking-tight">{t('share.poster.title')}</span>
           <button
             ref={closeRef}
             type="button"
-            aria-label="关闭分享海报"
+            aria-label={t('share.poster.close')}
             className="btn btn-ghost btn-md btn-icon"
             onClick={onClose}
           >
@@ -229,11 +230,11 @@ function SharePanel({
           busyIcon="turn"
           onClick={() => void exportPoster('share')}
         >
-          分享
+          {t('share.poster.share')}
         </Button>
         <Button
           className="btn-icon shrink-0"
-          aria-label="下载海报图片"
+          aria-label={t('share.poster.downloadAria')}
           icon={<Download size={16} aria-hidden="true" />}
           busy={exporting === 'download'}
           disabled={exporting === 'share'}

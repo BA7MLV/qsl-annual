@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "fixture:big": "node scripts/gen-adif.mjs 20000 public/demo/big-sample.adi",
+    "share-card": "node scripts/gen-share-card.mjs",
     "worker:dev": "wrangler dev worker/src/index.ts --config worker/wrangler.toml",
     "worker:deploy": "wrangler deploy --config worker/wrangler.toml",
     "worker:typecheck": "tsc -p worker/tsconfig.json"

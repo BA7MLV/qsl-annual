@@ -15,6 +15,8 @@ import {
 } from 'chart.js';
 import type { BandStat, ModeStat } from '../lib/types';
 import { sortBands } from '../lib/format';
+import { useI18n } from '../i18n';
+import type { Lang } from '../i18n';
 
 Chart.register(
   BarController,
@@ -55,6 +57,7 @@ export function BandBars({ bands, height = 208 }: { bands: BandStat[]; height?: 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const chart = useRef<Chart | null>(null);
   const colors = useThemeColors();
+  const { t } = useI18n();
   const ordered = useMemo(() => sortBands(bands).filter((b) => b.qso > 0), [bands]);
 
   useEffect(() => {
@@ -66,15 +69,16 @@ export function BandBars({ bands, height = 208 }: { bands: BandStat[]; height?: 
         labels: ordered.map((b) => b.band),
         datasets: [
           {
-            label: '总 QSO',
+            label: t('charts.total'),
             data: ordered.map((b) => b.qso),
             backgroundColor: colors.dark ? '#0A84FF' : '#007AFF',
+            // 与 --r-chip 对齐（canvas 读不到 CSS 变量）
             borderRadius: 4,
             barPercentage: 0.72,
             categoryPercentage: 0.68,
           },
           {
-            label: '已确认 QSL',
+            label: t('charts.confirmed'),
             data: ordered.map((b) => b.qsl),
             backgroundColor: colors.dark ? '#30D158' : '#34C759',
             borderRadius: 4,
@@ -86,7 +90,7 @@ export function BandBars({ bands, height = 208 }: { bands: BandStat[]; height?: 
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 620, easing: 'easeOutQuart' },
+        animation: false,
         plugins: {
           legend: {
             position: 'top',
@@ -111,11 +115,11 @@ export function BandBars({ bands, height = 208 }: { bands: BandStat[]; height?: 
       },
     });
     return () => chart.current?.destroy();
-  }, [ordered, colors.dark, colors.grid, colors.text]);
+  }, [ordered, colors.dark, colors.grid, colors.text, t]);
 
   return (
     <div style={{ height }} className="relative">
-      <canvas ref={canvas} role="img" aria-label="各频段通联与确认数量柱状图" />
+      <canvas ref={canvas} role="img" aria-label={t('charts.bands.aria')} />
     </div>
   );
 }
@@ -125,13 +129,14 @@ export function ModeDonut({ modes, height = 176 }: { modes: ModeStat[]; height?:
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const chart = useRef<Chart | null>(null);
   const colors = useThemeColors();
+  const { t } = useI18n();
   const top = useMemo(() => {
     const sorted = [...modes].filter((m) => m.count > 0).sort((a, b) => b.count - a.count);
     if (sorted.length <= 5) return sorted;
     const head = sorted.slice(0, 4);
     const rest = sorted.slice(4).reduce((s, m) => s + m.count, 0);
-    return [...head, { label: '其他', count: rest, share: 0, group: 'OTHER' as const }];
-  }, [modes]);
+    return [...head, { label: t('charts.other'), count: rest, share: 0, group: 'OTHER' as const }];
+  }, [modes, t]);
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -153,7 +158,7 @@ export function ModeDonut({ modes, height = 176 }: { modes: ModeStat[]; height?:
         responsive: true,
         maintainAspectRatio: false,
         cutout: '68%',
-        animation: { duration: 640, easing: 'easeOutQuart' },
+        animation: false,
         plugins: {
           legend: {
             position: 'right',
@@ -180,11 +185,11 @@ export function ModeDonut({ modes, height = 176 }: { modes: ModeStat[]; height?:
       },
     });
     return () => chart.current?.destroy();
-  }, [top, colors.dark, colors.text]);
+  }, [top, colors.dark, colors.text, t]);
 
   return (
     <div style={{ height }} className="relative">
-      <canvas ref={canvas} role="img" aria-label="模式分布环形图" />
+      <canvas ref={canvas} role="img" aria-label={t('charts.modes.aria')} />
     </div>
   );
 }
@@ -197,9 +202,14 @@ export function Heatmap({
 }: {
   year: number;
   daily: Record<string, number>;
-  onHover?: (label: string) => void;
+  onHover?: (label: string | undefined) => void;
 }) {
+  const { t, lang } = useI18n();
   const { cells, months, weeks } = useMemo(() => buildHeatmap(year, daily), [year, daily]);
+  useEffect(() => {
+    onHover?.(undefined);
+  }, [year, onHover]);
+
   const max = Math.max(1, ...cells.map((c) => c.count));
   // 列宽自适应：宽屏铺满卡片；窄屏保底 11px 并横向滚动（总宽按周数算）
   const colWidth = 'minmax(11px, 1fr)';
@@ -213,7 +223,7 @@ export function Heatmap({
           <div className="relative mb-1 h-3.5 text-[10px] font-medium text-[#6E6E73] dark:text-[#98989D]">
             {months.map((m) => (
               <span key={m.label} className="absolute top-0 whitespace-nowrap" style={{ left: left(m.week) }}>
-                {m.label}
+                {monthLabel(lang, m.month)}
               </span>
             ))}
           </div>
@@ -222,7 +232,7 @@ export function Heatmap({
             className="grid gap-[3px]"
             style={{ gridAutoFlow: 'column', gridAutoColumns: colWidth, gridTemplateRows: 'repeat(7, auto)' }}
             role="grid"
-            aria-label={`${year} 年通联活跃热力图`}
+            aria-label={t('summary.heatmap.aria', { year })}
           >
             {cells.map((c, i) => {
               if (c.count < 0) return <div key={i} role="presentation" className="aspect-square" />;
@@ -234,9 +244,9 @@ export function Heatmap({
                   tabIndex={c.count > 0 ? 0 : -1}
                   className="heatmap-cell aspect-square"
                   data-level={level}
-                  title={c.count ? `${c.date}：${c.count} 次通联` : `${c.date}：无记录`}
-                  onMouseEnter={() => onHover?.(c.count ? `${c.date} ${c.count} 次通联` : `${c.date} 无记录`)}
-                  onClick={() => onHover?.(c.count ? `${c.date} ${c.count} 次通联` : `${c.date} 无记录`)}
+                  title={c.count ? t('summary.heatmap.cell', { date: c.date, n: c.count }) : t('summary.heatmap.cellEmpty', { date: c.date })}
+                  onMouseEnter={() => onHover?.(c.count ? t('summary.heatmap.cellBare', { date: c.date, n: c.count }) : t('summary.heatmap.cellEmptyBare', { date: c.date }))}
+                  onClick={() => onHover?.(c.count ? t('summary.heatmap.cellBare', { date: c.date, n: c.count }) : t('summary.heatmap.cellEmptyBare', { date: c.date }))}
                   style={{ background: level === 0 ? undefined : heatColor(level) }}
                   data-empty={level === 0 ? 'true' : undefined}
                 />
@@ -288,13 +298,20 @@ function buildHeatmap(year: number, daily: Record<string, number>) {
   const weeks = Math.ceil(cells.length / 7);
 
   // 月份标签：该月 1 日所在的列（周）
-  const months: { label: string; week: number }[] = [];
+  const months: { month: number; label: string; week: number }[] = [];
   for (let m = 0; m < 12; m++) {
     const dayOfYear = Math.round((Date.UTC(year, m, 1) - start.getTime()) / 86400000);
     const week = Math.floor((padStart + dayOfYear) / 7);
-    months.push({ label: `${m + 1}月`, week });
+    months.push({ month: m + 1, label: `${m + 1}月`, week });
   }
   return { cells, months, weeks };
+}
+
+/** 热力图顶部的月份标签：中文/日文「3月」，英文「Mar」 */
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function monthLabel(lang: Lang, month: number): string {
+  return lang === 'en' ? EN_MONTHS[month - 1] : `${month}月`;
 }
 
 /** 24 小时活跃度折线（本地时间） */
@@ -302,6 +319,7 @@ export function HourLine({ byHour, height = 140 }: { byHour: number[]; height?: 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const chart = useRef<Chart | null>(null);
   const colors = useThemeColors();
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -332,14 +350,14 @@ export function HourLine({ byHour, height = 140 }: { byHour: number[]; height?: 
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 520 },
+        animation: false,
         interaction: { intersect: false, mode: 'index' },
         plugins: {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              title: (items) => `${items[0].label}:00 本地时间`,
-              label: (c) => ` ${(c.parsed.y ?? 0).toLocaleString()} 次通联`,
+              title: (items) => t('charts.hours.tooltipTitle', { hour: items[0].label }),
+              label: (c) => t('charts.hours.tooltipLabel', { n: (c.parsed.y ?? 0).toLocaleString() }),
             },
           },
         },
@@ -354,11 +372,11 @@ export function HourLine({ byHour, height = 140 }: { byHour: number[]; height?: 
       },
     });
     return () => chart.current?.destroy();
-  }, [byHour, colors.dark, colors.text]);
+  }, [byHour, colors.dark, colors.text, t]);
 
   return (
     <div style={{ height }} className="relative">
-      <canvas ref={canvas} role="img" aria-label="24 小时活跃度折线图" />
+      <canvas ref={canvas} role="img" aria-label={t('charts.hours.aria')} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { useI18n } from '../../i18n';
 import {
   PIN_TOP_DESKTOP,
   SCENE,
@@ -15,7 +16,7 @@ import {
  * 牌堆：3–6 件一次看一件的内容（这里是四张年度高光）。
  *
  * 牌叠在一起；每滚 420px 甩出一张，左右交替飞出：
- * x = side·t²·1000px，y = t(160t − 40)px，绕底边转 side·16°。
+ * x = side×t²×1000px，y = t(160t − 40)px，绕底边转 side×16°。
  * 甩完之后停留 240px，最后一张留在桌上。往回滚，甩出去的牌沿原路回来。
  *
  * 桌面：432×456、居中六列；手机：按视口收窄，图片先让高度。
@@ -50,6 +51,7 @@ export function CardDeck({
 }) {
   const mode = useSceneMode('pin');
   const { w, h } = useViewport();
+  const { t } = useI18n();
   const sectionRef = useRef<HTMLElement | null>(null);
   const deckRef = useRef<HTMLDivElement | null>(null);
   const n = items.length;
@@ -101,7 +103,7 @@ export function CardDeck({
                 className="relative"
                 style={{ height: 'var(--card-h-fit)' }}
                 role="group"
-                aria-label="年度高光，随滚动逐张翻过"
+                aria-label={t('a11y.deck.group')}
               >
                 {items.map((item, i) => (
                   <div
@@ -130,14 +132,14 @@ function DeckFace({ item }: { item: DeckItem }) {
   const band = item.sky ? `${import.meta.env.BASE_URL}scene-band-${item.sky}.png` : null;
   return (
     // 引注放进牌面里：牌是叠着的，露在外面的引注会跟下一张的引注压在一起
-    <div className="card flex h-full min-h-0 flex-col overflow-hidden !rounded-[28px] !p-2">
+    <div className="card flex h-full min-h-0 flex-col overflow-hidden !p-2">
       <div className="flex items-center gap-2 px-3 pb-1.5 pt-2 text-xs font-semibold tracking-[0.08em] text-[#6E6E73] dark:text-[#98989D]">
         <span className="h-px w-6 shrink-0 bg-black/20 dark:bg-white/25" aria-hidden="true" />
         <span className="truncate">{item.label}</span>
         {/* 副标题是补充，宁可挤掉自己的尾巴，也不换行压到图里 */}
         <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums opacity-60">{item.sub}</span>
       </div>
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-[20px] bg-apple-bg dark:bg-white/[0.04]">
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-inset bg-apple-bg dark:bg-white/[0.04]">
         {item.picture ?? (band ? <img src={band} alt="" className="h-full w-full object-cover" draggable={false} /> : null)}
       </div>
       <div className="flex items-end justify-between gap-3 px-3 pb-2 pt-4">

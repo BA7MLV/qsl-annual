@@ -38,6 +38,14 @@ describe('滚动回顾', () => {
       expect(frame(2.75)).toEqual(first);
     }
   });
+  it('有重复通联时在称号前加入老朋友，卫星和月球章节位置不变', () => {
+    const stats = sample();
+    stats.buddy = { call: 'JA1AA', count: 5, days: 3 };
+    expect(spaceSteps(stats)).toEqual({ satellite: -1, moon: -1, last: 6 });
+    stats.satellites.count = 1;
+    stats.emeCount = 1;
+    expect(spaceSteps(stats)).toEqual({ satellite: 5, moon: 6, last: 8 });
+  });
   it('旧缓存不显示月球章节', () => {
     const stats = sample();
     delete stats.emeCount;
@@ -64,7 +72,7 @@ describe('ADIF 记录驱动太空章节', () => {
     ['', 0, 0, 6],
     ['SAT', 1, 0, 7],
     ['EME', 0, 1, 7],
-    ['SAT EME', 1, 1, 8],
+    ['SAT EME', 1, 1, 9],
   ] as const)('从日志解析 %s', (modes, sat, eme, count) => {
     const engine = new StatsEngine();
     const rows = modes.split(' ').map(mode =>
@@ -80,6 +88,6 @@ describe('ADIF 记录驱动太空章节', () => {
     expect(stats.satellites.count).toBe(sat);
     expect(stats.emeCount).toBe(eme);
     expect(spaceSteps(stats).last + 1).toBe(count);
-    expect(stats.routeSample).toEqual([{ myGrid: 'OM89', grid: 'FN31' }]);
+    expect(stats.routeSample).toEqual(modes ? [] : [{ myGrid: 'OM89', grid: 'FN31' }]);
   });
 });

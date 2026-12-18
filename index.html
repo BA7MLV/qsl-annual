@@ -8,20 +8,52 @@
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
-      content="QSL Year：拉取 LoTW 或导入本地 ADIF，在浏览器本地生成业余无线电年度 Bento 总结与分享海报。零后端存储，Actions 可验证构建。"
+      content="QSL-Annual：拉取 LoTW 或导入本地 ADIF，在浏览器本地生成业余无线电年度 Bento 总结与分享海报。零后端存储，Actions 可验证构建。"
     />
- <title>QSL Year 业余无线电年度总结</title>
+ <title>qsl-annual</title>
     <!-- 支持 Open Graph 的平台转发链接时的卡片标题、描述与缩略图 -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="QSL Year 我的业余无线电年度总结" />
+    <meta property="og:site_name" content="QSL-Annual" />
+    <meta property="og:title" content="QSL-Annual 我的业余无线电年度总结" />
     <meta
       property="og:description"
       content="拉取 LoTW 或导入本地 ADIF 生成一张年度 Bento 海报。纯本地运算 零后端存储。"
     />
-    <!-- og:image 必须是绝对地址；默认取协议相对路径，运行时按当前站点补成完整 URL。
-         想换成自定义封面：把图片放到 public/share-card.png -->
+    <!-- og:image 必须是绝对地址；先写协议相对路径，运行时按当前站点补成完整 URL。
+         1200×630 的封面由 `npm run share-card` 生成到 public/share-card.png。 -->
     <meta property="og:image" content="//qsl.fan/share-card.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="QSL-Annual 业余无线电年度总结封面" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="QSL-Annual 我的业余无线电年度总结" />
+    <meta
+      name="twitter:description"
+      content="拉取 LoTW 或导入本地 ADIF 生成一张年度 Bento 海报。纯本地运算 零后端存储。"
+    />
+    <meta name="twitter:image" content="//qsl.fan/share-card.png" />
     <meta name="format-detection" content="telephone=no" />
+    <script>
+      // <html lang> 按已保存的语言（qsl-lang: zh / hk / en / ja）或浏览器语言设置。
+      // 只改 lang 属性，SEO（meta 描述、og:*）保持中文不变。
+      // zh → zh-CN；zh-Hant / zh-TW / zh-HK / zh-MO 推断为 hk → zh-Hant-HK。
+      try {
+        var tag = { zh: 'zh-CN', hk: 'zh-Hant-HK', en: 'en', ja: 'ja' };
+        var savedLang = localStorage.getItem('qsl-lang');
+        var pick = tag[savedLang] ? savedLang : null;
+        if (!pick) {
+          var prefs = (navigator.languages || [navigator.language || 'zh']).join(',').toLowerCase();
+          pick = /(^|,)zh-hant/.test(prefs) || /(^|,)zh-(tw|hk|mo)\b/.test(prefs) ? 'hk'
+            : /(^|,)zh/.test(prefs) ? 'zh'
+            : /(^|,)ja/.test(prefs) ? 'ja'
+            : /(^|,)en/.test(prefs) ? 'en'
+            : 'zh';
+        }
+        document.documentElement.lang = tag[pick];
+      } catch (_) {}
+    </script>
     <script>
       // 默认跟随系统，手动设置仅接受 light / dark。
       let savedTheme = null;
@@ -30,11 +62,18 @@
       document.documentElement.classList.toggle('dark', savedTheme === 'dark' || (savedTheme !== 'light' && prefersDark));
     </script>
     <script>
-      // 分享卡片缩略图：把占位的 og:image 换成当前站点下的绝对 URL（微信只认绝对 URL）
+      // 分享卡片缩略图：把占位的 og:image 换成当前站点下的绝对 URL（微信只认绝对 URL）。
+      // 静态抓取器会读上面的协议相对路径，所以 Twitter 的 twitter:image 同步更新。
       try {
-        const og = document.querySelector('meta[property="og:image"]');
         const dir = location.pathname.replace(/[^/]*$/, '');
-        if (og) og.setAttribute('content', new URL(dir + 'share-card.png', location.origin).href);
+        const abs = new URL(dir + 'share-card.png', location.origin).href;
+        for (const sel of [
+          'meta[property="og:image"]',
+          'meta[name="twitter:image"]',
+        ]) {
+          const meta = document.querySelector(sel);
+          if (meta) meta.setAttribute('content', abs);
+        }
         const ogUrl = document.createElement('meta');
         ogUrl.setAttribute('property', 'og:url');
         ogUrl.setAttribute('content', location.href);

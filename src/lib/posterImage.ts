@@ -75,7 +75,7 @@ function fontsReady(): Promise<unknown> {
  * 提前克隆就会把占位的白块画进图里。这里按帧等，最多 1 秒，超时就放弃。
  */
 function qrReady(node: HTMLElement): Promise<void> {
-  const has = () => Boolean(node.querySelector('svg[aria-label^="扫码打开"]'));
+  const has = () => Boolean(node.querySelector('svg[data-qr]'));
   if (has()) return Promise.resolve();
   return new Promise<void>((resolve) => {
     const started = performance.now();

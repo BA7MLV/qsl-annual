@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { useTurningIcon } from '../hooks/useTurningIcon';
 import { Spinner } from './Spinner';
+import { useI18n } from '../i18n';
 
 type Variant = 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'text';
 type Size = 'md' | 'lg';
@@ -121,14 +122,15 @@ interface ToggleProps {
   id?: string;
 }
 
-export function AppleSwitch({ checked, onChange, label = '切换', id }: ToggleProps) {
+export function AppleSwitch({ checked, onChange, label, id }: ToggleProps) {
+  const { t } = useI18n();
   return (
     <button
       id={id}
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={label ?? t('switch.label')}
       className="apple-switch"
       onClick={() => onChange(!checked)}
     >
@@ -256,7 +258,7 @@ export function Segmented<T extends string>({
     const width = active.offsetWidth;
     ind.style.transform = `translateX(${left}px)`;
     ind.style.width = `${width}px`;
-    ind.style.borderRadius = rounded === 'pill' ? '9999px' : '8px';
+    ind.style.borderRadius = rounded === 'pill' ? 'var(--r-pill)' : 'var(--r-control)';
     return { left, width, wrapLeft: wrap.getBoundingClientRect().left };
   };
 
@@ -315,7 +317,7 @@ export function Segmented<T extends string>({
   return (
     <div
       ref={wrapRef}
-      className={`seg-control p-1 ${rounded === 'pill' ? 'rounded-full' : 'rounded-[12px]'} bg-black/[0.05] dark:bg-white/[0.08] text-xs font-medium ${className}`}
+      className={`seg-control p-1 ${rounded === 'pill' ? 'rounded-full' : 'rounded-panel'} bg-black/[0.05] dark:bg-white/[0.08] text-xs font-medium ${className}`}
     >
       <span ref={indicatorRef} className="seg-indicator" aria-hidden="true" />
       {options.map((opt) => {
@@ -330,7 +332,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(opt.value)}
             className={[
               'seg-btn flex-1 whitespace-nowrap',
-              rounded === 'pill' ? 'pill rounded-full' : 'rounded-[8px]',
+              rounded === 'pill' ? 'pill rounded-full' : 'rounded-control',
               size === 'md' ? 'px-4 py-2' : 'px-3 py-1.5',
               active ? 'font-semibold text-[#1D1D1F] dark:text-white' : 'text-[#6E6E73] dark:text-[#98989D]',
             ].join(' ')}

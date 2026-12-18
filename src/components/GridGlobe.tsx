@@ -9,6 +9,7 @@ import { LOOK_DARK, LOOK_LIGHT } from '../lib/globeLook';
 import type { GlobeLook } from '../lib/globeLook';
 import { useDark } from '../hooks/useDark';
 import { GlobeCanvas } from './GlobeCanvas';
+import { useI18n } from '../i18n';
 
 /**
  * 电波抵达的地图：cobe 画一颗地球，点位是真日志里的网格。
@@ -20,6 +21,7 @@ import { GlobeCanvas } from './GlobeCanvas';
 export function GridGlobe({ stats, height = 300 }: { stats: YearStats; height?: number }) {
   const [failed, setFailed] = useState(false);
   const dark = useDark();
+  const { t } = useI18n();
   const look: GlobeLook = dark ? LOOK_DARK : LOOK_LIGHT;
 
   const { gridPoints: points, odx } = stats;
@@ -63,7 +65,7 @@ export function GridGlobe({ stats, height = 300 }: { stats: YearStats; height?: 
         className="flex items-center justify-center text-xs text-[#6E6E73] dark:text-[#98989D]"
         style={{ height }}
       >
-        日志里没有 GRIDSQUARE 字段，暂时画不出地图。
+        {t('gridglobe.noGrid')}
       </div>
     );
   }
@@ -76,9 +78,9 @@ export function GridGlobe({ stats, height = 300 }: { stats: YearStats; height?: 
           style={{ aspectRatio: '1 / 1' }}
         >
           <Globe2 size={18} className="text-[#6E6E73] dark:text-[#98989D]" aria-hidden="true" />
-          <div className="text-xs font-semibold">这台设备画不出地球</div>
+          <div className="text-xs font-semibold">{t('gridglobe.noWebgl')}</div>
           <div className="text-[11px] leading-relaxed text-[#6E6E73] dark:text-[#98989D]">
-            {points.length} 个网格的数据都在网格榜里。
+            {t('gridglobe.noWebgl.detail', { n: points.length })}
           </div>
         </div>
       ) : (
