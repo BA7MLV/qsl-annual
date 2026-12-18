@@ -7,7 +7,7 @@ import { POSTER_SIZES, type PosterLayout, Poster } from './Poster';
 import { renderShareFile } from '../lib/posterImage';
 import { Button, Segmented } from './Button';
 import { BottomSheet, SHEET_QUERY } from './Sheet';
-import { Download, Share2, X } from 'lucide-react';
+import { Copy, Download, Share2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 type FileNavigator = Navigator & {
@@ -33,7 +33,7 @@ function canShareFile(file: File): boolean {
  * 既是预览，也是点「分享」时导出的那张图（2× PNG）。
  *
  * 点分享走浏览器分享面板（navigator.share）。系统没有这个能力时，
- * 退回下载同一张图。下载图标也可以直接保存 PNG，不打开分享面板。
+ * 退回下载同一张图。复制和下载图标可直接复制或保存 PNG，不打开分享面板。
  *
  * 窄屏从底部升起（复用 BottomSheet，拖拽条上自带关闭按钮）；
  * 宽屏是居中弹窗，关闭按钮放在卡片标题行里，点遮罩或按 Esc 也能关。
@@ -107,7 +107,7 @@ function SharePanel({
   const [scale, setScale] = useState(0.5);
   const [layout, setLayout] = useState<PosterLayout>(narrow ? 'portrait' : 'landscape');
   const [cardBox, setCardBox] = useState<{ w: number; h: number }>(POSTER_SIZES[layout]);
-  const [exporting, setExporting] = useState<'share' | 'download' | null>(null);
+  const [exporting, setExporting] = useState<'share' | 'copy' | 'download' | null>(null);
 
   /*
    * 预览缩放到刚好装满舞台。
@@ -138,13 +138,27 @@ function SharePanel({
     };
   }, [narrow, layout]);
 
-  const exportPoster = async (action: 'share' | 'download') => {
+  const exportPoster = async (action: NonNullable<typeof exporting>) => {
     const node = cardRef.current;
     if (!node || !stats || exporting) return;
     setExporting(action);
     const call = stats.callsign || 'HAM';
+    const filename = `QSL-Year-${call}-${year}-${layout}.png`;
     try {
-      const file = await renderShareFile(node, `QSL-Year-${call}-${year}-${layout}.png`);
+      if (action === 'copy') {
+        if (typeof navigator.clipboard?.write !== 'function' || typeof ClipboardItem === 'undefined') {
+          toast(t('share.poster.copyUnsupported'), 'error');
+          return;
+        }
+        // Safari 要求在点击事件内发起写入，不能先等待图片渲染完成。
+        const png = renderShareFile(node, filename);
+        // 写入可能在读取 PNG 前就被浏览器拒绝。
+        void png.catch(() => {});
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        toast(t('share.poster.copySuccess'));
+        return;
+      }
+      const file = await renderShareFile(node, filename);
       if (action === 'download') {
         downloadFile(file);
         return;
@@ -163,6 +177,10 @@ function SharePanel({
     } catch (err) {
       // 用户在分享面板里点了取消，不算失败
       if (action === 'share' && err instanceof DOMException && err.name === 'AbortError') return;
+      if (action === 'copy') {
+        toast(t('share.poster.copyFail'), 'error');
+        return;
+      }
       const failure = t(action === 'download' ? 'share.poster.downloadFail' : 'share.poster.shareFail');
       toast(
         err instanceof Error
@@ -235,7 +253,7 @@ function SharePanel({
           className="flex-1"
           icon={<Share2 size={15} />}
           busy={exporting === 'share'}
-          disabled={exporting === 'download'}
+          disabled={exporting !== null && exporting !== 'share'}
           busyIcon="turn"
           onClick={() => void exportPoster('share')}
         >
@@ -243,10 +261,19 @@ function SharePanel({
         </Button>
         <Button
           className="btn-icon shrink-0"
+          aria-label={t('share.poster.copyAria')}
+          title={t('share.poster.copyAria')}
+          icon={<Copy size={16} aria-hidden="true" />}
+          busy={exporting === 'copy'}
+          disabled={exporting !== null && exporting !== 'copy'}
+          onClick={() => void exportPoster('copy')}
+        />
+        <Button
+          className="btn-icon shrink-0"
           aria-label={t('share.poster.downloadAria')}
           icon={<Download size={16} aria-hidden="true" />}
           busy={exporting === 'download'}
-          disabled={exporting === 'share'}
+          disabled={exporting !== null && exporting !== 'download'}
           busyIcon="turn"
           onClick={() => void exportPoster('download')}
         />

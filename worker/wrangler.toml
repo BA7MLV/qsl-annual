@@ -1,5 +1,9 @@
 name = "qsl-annual-lotw-proxy"
 main = "src/index.ts"
+workers_dev = true
+routes = [
+  { pattern = "qsl-annual-lotw-proxy.qsl.fan", custom_domain = true }
+]
 compatibility_date = "2024-12-01"
 
 # 零存储：不绑定 KV / D1 / R2 / Durable Objects，也不开日志推送。
@@ -9,7 +13,7 @@ compatibility_date = "2024-12-01"
 # 前端来源白名单（只写协议 + 域名，不含路径）。
 # 本站部署在 GitHub Pages 项目页 https://ba7mlv.github.io/qsl-annual/，
 # 请求的 Origin 是 https://ba7mlv.github.io，因此按主机名放行。
-ALLOWED_ORIGINS = "https://ba7mlv.github.io"
+ALLOWED_ORIGINS = "https://ba7mlv.github.io,https://annual.qsl.fan"
 # 留空：不再放行任何按前缀匹配的来源，避免他人站点白用本代理。
 ALLOWED_ORIGIN_SUFFIXES = ""
 

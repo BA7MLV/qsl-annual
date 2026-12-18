@@ -1,4 +1,4 @@
-import { countryName } from '../src/i18n/country';
+import { countryFlag, countryName } from '../src/i18n/country';
 import { describe, expect, it } from 'vitest';
 import { zh } from '../src/i18n/zh';
 import { hk } from '../src/i18n/hk';
@@ -125,4 +125,13 @@ describe('浏览器语言推断', () => {
     withLocale(['en-GB'], () => expect(detectLang()).toBe('en'));
     withLocale(['de-DE'], () => expect(detectLang()).toBe('zh'));
   });
+});
+
+it('matches flags across LoTW labels and leaves unknown places unmarked', () => {
+  expect(countryFlag(' CHINA ')).toBe('🇨🇳');
+  expect(countryFlag('Japan')).toBe('🇯🇵');
+  expect(countryFlag('Fed. Rep. of Germany')).toBe('🇩🇪');
+  expect(countryFlag('West Malaysia')).toBe('🇲🇾');
+  expect(countryFlag('Hong Kong')).toBe('🇭🇰');
+  expect(countryFlag('Custom Island')).toBe('');
 });

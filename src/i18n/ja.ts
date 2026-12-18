@@ -478,6 +478,10 @@ export const ja: Record<string, string> = {
   'share.poster.downloadFail': 'ダウンロードに失敗しました',
   'share.poster.shareFail': '共有に失敗しました',
   'share.poster.downloadAria': 'ポスター画像をダウンロード',
+  'share.poster.copyAria': 'ポスター画像をコピー',
+  'share.poster.copySuccess': 'ポスター画像をコピーしました。そのまま貼り付けられます。',
+  'share.poster.copyUnsupported': 'このブラウザは画像のコピーに対応していません。ダウンロードボタンをご利用ください。',
+  'share.poster.copyFail': 'ポスター画像をコピーできませんでした。ダウンロードボタンをご利用ください。',
   'share.poster.share': '共有',
   'share.poster.shareFileTitle': '{year} 年間電波レポート',
   'share.poster.error.detail': '{failure}：{message}',
@@ -577,6 +581,8 @@ export const ja: Record<string, string> = {
   // ── ファーストビューのアニメーション / キャッシュ復元の通知 ──
   'intro.canvas.narrow': 'あなたの年間|電波レビュー',
   'intro.canvas.wide': 'あなたの年間電波レビュー',
+  'intro.subtitle': '最初の CQ から、いちばん遠くの交信まで。',
+  'intro.start': '振り返りを始める',
   'intro.scroll': 'スクロールしてレビューを始める',
   'restore.toast': '前回の分析結果を復元しました',
 };

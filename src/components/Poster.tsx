@@ -6,7 +6,7 @@ import type { Lang } from '../i18n';
 import { DICTS } from '../i18n';
 import { dateCn, fmtKm, fmtNumber } from '../lib/format';
 import { siteUrl } from '../lib/qrcode';
-import { countryName } from '../i18n/country';
+import { CountryLabel } from './CountryLabel';
 import { continentName } from '../lib/stats';
 import type { BadgeSet, BadgeRuleResult, YearStats } from '../lib/types';
 import { QrCode } from './QrCode';
@@ -413,7 +413,7 @@ export const Poster = forwardRef<
                   {countries.map((c) => (
                     <BarRow
                       key={c.country}
-                      name={countryName(c.country, lang)}
+                      name={<CountryLabel country={c.country} lang={lang} />}
                       nameClass={countryNameClass}
                       nameMono={false}
                       width={`${Math.round((c.count / maxCountry) * 100)}%`}

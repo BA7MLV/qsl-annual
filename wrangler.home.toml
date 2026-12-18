@@ -1,0 +1,12 @@
+name = "qsl-annual-home"
+compatibility_date = "2024-12-01"
+workers_dev = false
+routes = [
+  { pattern = "annual.qsl.fan", custom_domain = true }
+]
+
+[assets]
+directory = "./dist"
+
+[observability]
+enabled = false

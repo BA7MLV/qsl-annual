@@ -159,7 +159,7 @@ export function parseDemo(
     // Worker progress is interleaved with chunk messages. Keep one progress source.
     runner = startRunner(() => {}, lang);
     const worker = runner.worker;
-    worker.postMessage({ type: 'parse-stream', name: 'demo.adi', total, tzOffsetHours: 8, lang });
+    worker.postMessage({ type: 'parse-stream', name: 'demo.adi', total, lang });
     const started = performance.now();
     timer = setInterval(() => {
       const end = Math.ceil(total * ++step / steps);

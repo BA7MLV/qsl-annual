@@ -26,6 +26,7 @@ export interface QsoRecord {
   qslRcvd?: string;
   /** YYYYMMDD */
   qslDate?: string;
+  qslTime?: string;
   modeGroup: ModeGroup;
 }
 

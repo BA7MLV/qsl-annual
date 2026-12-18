@@ -1,3 +1,4 @@
+import { deviceOffsetLabel } from '../lib/localTime';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './onboarding.css';
 import { useApp } from '../store';
@@ -372,7 +373,7 @@ function LotwForm({
           <label htmlFor="lotw-since">
             <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
               {t('onboarding.lotw.since')}
-              <span className="text-xs font-normal text-[#606067] dark:text-[#afb2ba]">{t('onboarding.lotw.localTime')}</span>
+              <span className="text-xs font-normal text-[#606067] dark:text-[#afb2ba]">{t('onboarding.lotw.localTime')} · {deviceOffsetLabel(since)}</span>
             </span>
           </label>
           <div className="lotw-date">

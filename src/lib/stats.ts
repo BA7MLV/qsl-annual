@@ -1,3 +1,4 @@
+import { localCalendar } from './localTime';
 /**
  * 年度统计聚合器：单 pass 收集，按年分组，最后一次性产出 YearStats。
  * 称号引擎与 UI 只读产出结果，不再二次扫描原始记录。
@@ -125,18 +126,11 @@ export class StatsEngine {
 
   add(rec: QsoRecord): void {
     this.totalRecords++;
-    // Calendar buckets use the same local instant as the hour histogram.
-    // Keep date-only QSL delays on the original UTC calendar.
     const utcDate = rec.date;
-    const instant = new Date(Date.UTC(+utcDate.slice(0, 4), +utcDate.slice(4, 6) - 1,
-      +utcDate.slice(6), +rec.timeOn.slice(0, 2), +rec.timeOn.slice(2, 4)));
-    if (!Number.isFinite(instant.getTime())) { this.skipped++; return; }
-    if (rec.timeOn) {
-      const offset = this.opts.tzOffsetHours ?? -instant.getTimezoneOffset() / 60;
-      instant.setTime(instant.getTime() + offset * 3600000);
-      rec = { ...rec, date: instant.toISOString().slice(0, 10).replace(/-/g, '') };
-    }
-    const year = instant.getUTCFullYear();
+    const local = localCalendar(utcDate, rec.timeOn, this.opts.tzOffsetHours);
+    if (!local) { this.skipped++; return; }
+    rec = { ...rec, date: local.date };
+    const year = local.year;
     if (!Number.isFinite(year) || year < 1945 || year > 2100) {
       this.skipped++;
       return;
@@ -174,12 +168,12 @@ export class StatsEngine {
     b.groups[rec.modeGroup]++;
 
     if (rec.timeOn) {
-      const hour = instant.getUTCHours();
+      const hour = local.hour;
       b.byHour[hour]++;
       if (hour >= 22 || hour < 2) b.night++;
       if (hour >= 5 && hour < 8) b.morning++;
     }
-    const dow = instant.getUTCDay();
+    const dow = local.weekday;
     if (dow === 0 || dow === 6) b.weekend++;
 
     const kind = rec.propMode === 'EME' ? 'eme'
@@ -211,9 +205,15 @@ export class StatsEngine {
     b.buddies.set(rec.call, buddy);
 
     if (confirmed && rec.qslDate) {
-      const d = dayDiff(utcDate, rec.qslDate);
+      // Only compare local dates if both instants are known. Date-only ADIF
+      // confirmations have no offset information, so compare both in UTC.
+      const received = rec.timeOn && rec.qslTime
+        ? localCalendar(rec.qslDate, rec.qslTime, this.opts.tzOffsetHours) : null;
+      const qsoDate = received ? local.date : utcDate;
+      const qslDate = received?.date ?? rec.qslDate;
+      const d = dayDiff(qsoDate, qslDate);
       if (d >= 0 && (!b.fastQsl || d < b.fastQsl.days)) {
-        b.fastQsl = { call: rec.call, qsoDate: utcDate, qslDate: rec.qslDate, days: d };
+        b.fastQsl = { call: rec.call, qsoDate, qslDate, days: d };
       }
     }
 

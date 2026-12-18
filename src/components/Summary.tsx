@@ -12,7 +12,7 @@ import { continentLabel } from '../lib/stats';
 import type { YearStats } from '../lib/types';
 import { fmtKm, fmtNumber } from '../lib/format';
 import { useI18n, isChinese } from '../i18n';
-import { countryName } from '../i18n/country';
+import { CountryLabel } from './CountryLabel';
 import { I18nContext } from '../i18n/context';
 import type { Lang } from '../i18n';
 import {
@@ -331,7 +331,7 @@ export function Summary() {
               {t('summary.rhythm.peak.pre')}{' '}
               <span className="text-apple-blue">{String(stats.night.peakHour).padStart(2, '0')}:00</span>
               <span className="ml-1.5 text-xs font-normal text-[#6E6E73] dark:text-[#98989D]">
-                {t('summary.rhythm.local')}
+                {t('summary.rhythm.local')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}
               </span>
             </div>
             <span className="pill rounded-full bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-apple-indigo">
@@ -397,7 +397,7 @@ export function Summary() {
               <div className="space-y-2">
                 {stats.topCountries.map((c) => (
                   <div key={c.country} className="flex items-center gap-3">
-                    <div className="w-36 shrink-0 truncate text-xs">{countryName(c.country, lang)}</div>
+                    <div className="w-36 shrink-0 truncate text-xs"><CountryLabel country={c.country} lang={lang} /></div>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
                       <div
                         className="h-full rounded-full bg-apple-blue"

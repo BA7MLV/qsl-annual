@@ -14,6 +14,7 @@
     "fixture:big": "node scripts/gen-adif.mjs 20000 demo/big-sample.adi",
     "share-card": "node scripts/gen-share-card.mjs",
     "worker:dev": "wrangler dev worker/src/index.ts --config worker/wrangler.toml",
+    "home:deploy": "npm run build -- --sourcemap false && wrangler deploy --config wrangler.home.toml",
     "worker:deploy": "wrangler deploy --config worker/wrangler.toml",
     "worker:typecheck": "tsc -p worker/tsconfig.json"
   },

@@ -481,6 +481,10 @@ export const hk: Record<string, string> = {
   'share.poster.downloadFail': '下載失敗',
   'share.poster.shareFail': '分享失敗',
   'share.poster.downloadAria': '下載海報圖片',
+  'share.poster.copyAria': '複製海報圖片',
+  'share.poster.copySuccess': '海報圖片已複製，可以直接貼上',
+  'share.poster.copyUnsupported': '目前瀏覽器不支援複製圖片，請使用下載按鈕',
+  'share.poster.copyFail': '未能複製海報圖片，請使用下載按鈕',
   'share.poster.share': '分享',
   'share.poster.shareFileTitle': '{year} 年度電波總結',
   'share.poster.error.detail': '{failure}：{message}',
@@ -580,6 +584,8 @@ export const hk: Record<string, string> = {
   // ── 首屏動畫 / 恢復暫存提示 ──────────────────────────
   'intro.canvas.narrow': '你的年度|電波回顧',
   'intro.canvas.wide': '你的年度電波回顧',
+  'intro.subtitle': '從第一聲 CQ 到最遠的一次通聯，重溫這一年。',
+  'intro.start': '開始回顧',
   'intro.scroll': '向下滑，開始回顧',
   'restore.toast': '已還原上次嘅分析結果',
 };

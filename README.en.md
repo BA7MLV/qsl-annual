@@ -87,7 +87,7 @@ In local development, click **载入演示日志** (Load demo log) to walk throu
 
 1. **Choose a log source.** Select **本地 ADIF** (Import local ADIF) and drop in an `.adi`, `.adif`, or `.txt` file, or select **LoTW 账号** (Fetch from LoTW), enter your credentials and a start date, and decide whether to fetch only confirmed QSOs. The interface follows your browser language (Simplified or Traditional Chinese, English, or Japanese).
 2. **Explore the report.** Pick a year from your log to see QSO and QSL totals, band and mode breakdowns, operating hours, DXCC, satellite rankings, the grid map, and ODX.
-3. **Share it.** Click **生成分享海报** (Create share poster) to choose landscape or portrait; **分享** (Share) opens the system share sheet and falls back to a download. **生成分享视频** (Create share video) records a 36-second landscape clip locally.
+3. **Share it.** Click **生成分享海报** (Create share poster) to choose landscape or portrait; **分享** (Share) opens the system share sheet and falls back to a download, while the copy icon next to it puts the PNG on the clipboard and the download icon saves it. **生成分享视频** (Create share video) records a 36-second landscape clip locally.
 
 > [!NOTE]
 > The latest aggregated result is stored in IndexedDB so a reload keeps the report. Raw ADIF files and LoTW passwords are never stored.
@@ -208,7 +208,7 @@ Set `ALLOWED_ORIGINS` in [worker/wrangler.toml](worker/wrangler.toml) to your fr
 VITE_LOTW_PROXY=https://<YOUR_WORKER>.workers.dev npm run build
 ```
 
-If `VITE_LOTW_PROXY` is unset, production builds use `https://qsl-annual-lotw-proxy.letjsproxy.workers.dev`. If that proxy is unavailable or rejects the current origin, local imports still work.
+If `VITE_LOTW_PROXY` is unset, production builds use `https://qsl-annual-lotw-proxy.qsl.fan`. If that proxy is unavailable or rejects the current origin, local imports still work.
 
 To deploy the proxy through GitHub Actions, configure the following:
 

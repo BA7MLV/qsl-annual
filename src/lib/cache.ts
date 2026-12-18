@@ -18,7 +18,7 @@ const DB_VERSION = 1;
 const STORE = 'session';
 const KEY = 'last-result';
 /** 缓存结构版本：每年多了 gridPoints，v1 的结果直接作废，不做假补 */
-const PAYLOAD_VERSION = 6;
+const PAYLOAD_VERSION = 7;
 
 function openDb(lang: Lang = 'zh'): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -56,6 +56,7 @@ export async function saveResult(result: ParseResult, lang: Lang = 'zh'): Promis
   if (typeof indexedDB === 'undefined') return;
   const payload = {
     version: PAYLOAD_VERSION,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     savedAt: Date.now(),
     result,
   };
@@ -66,11 +67,13 @@ export async function saveResult(result: ParseResult, lang: Lang = 'zh'): Promis
 export async function loadResult(lang: Lang = 'zh'): Promise<ParseResult | null> {
   if (typeof indexedDB === 'undefined') return null;
   try {
-    const payload = await tx<{ version: number; result: ParseResult } | undefined>('readonly', (store) =>
-      store.get(KEY) as IDBRequest<{ version: number; result: ParseResult } | undefined>,
+    const payload = await tx<{ version: number; timeZone: string; result: ParseResult } | undefined>('readonly', (store) =>
+      store.get(KEY) as IDBRequest<{ version: number; timeZone: string; result: ParseResult } | undefined>,
       lang,
     );
     if (!payload || payload.version !== PAYLOAD_VERSION) return null;
+    // Raw logs are never cached, so another time zone requires a fresh import.
+    if (payload.timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone) return null;
     const r = payload.result;
     if (!r || !Array.isArray(r.years) || !r.years.length) return null;
     // 结构版本已经挡住老缓存；这里再核一次字段，防止半写入的缓存漏进来

@@ -35,12 +35,12 @@
   }
 }
 
-.radio-entry { position:relative; isolation:isolate; background:#fff; }
+.radio-entry { position:relative; isolation:isolate; background:#f5f5f7; }
 .dark .radio-entry { background:#000; }
 .radio-entry .radio-intro, .radio-entry .source-stage { background:transparent; }
 .signal-layer { position:absolute; inset:0; pointer-events:none; overflow:clip; }
 .signal-layer canvas { display:block; position:sticky; top:0; width:100%; height:max(370px,100dvh); }
-.signal-layer.still canvas { position:relative; }
+
 .radio-entry .source-stage { position:relative; }
 .source-stage > div {
   opacity:calc(.2 + var(--arrival,1) * .8);
@@ -77,4 +77,32 @@
   #lotw-since:focus + .lotw-date-face {
     border-color:#0071e3; box-shadow:0 0 0 3px #0080ff30;
   }
+}
+
+.intro-copy { opacity: calc(1 - var(--exit)); }
+.intro-copy { position:relative; padding: 0 16px; }
+.intro-copy h1 {
+  font-size:min(9svh, 8vw, 100px); font-weight:850;
+  line-height:1.16; letter-spacing:-.055em;
+  -webkit-text-stroke:.016em;
+}
+.intro-copy h1 button { display:block; letter-spacing:inherit; }
+.intro-copy h1 { width:fit-content; margin:auto; }
+.intro-line { display:block; width:fit-content; margin:auto; white-space:nowrap; }
+.intro-copy p { margin:clamp(16px,3.8vh,38px) auto 0; color:var(--muted); font-size:clamp(14px,1.35vw,19px); text-wrap:balance; }
+.intro-cta {
+  margin-top:clamp(20px,4vh,40px); padding:0 32px; min-height:50px;
+  font-size:17px; font-weight:600; border-radius:999px;
+  color:white; background:#0671e3; box-shadow:0 4px 10px #004a9f29, 0 1px 3px #0001;
+}
+.intro-cta:hover { background:#005ec9; }
+.intro-cta:active { transform:scale(.97); }
+.sticker-track { position:absolute; inset:0; pointer-events:none; overflow:clip; }
+.sticker-track { z-index:2; }
+.travel-sticker { position:absolute; top:0; left:0; font-size:min(7svh,6.3vw,80px); width:1em; height:1em; }
+@media (max-aspect-ratio: 1/1) {
+  .intro-copy h1 { font-size: min(14vw, 9svh); }
+  .intro-copy h1:lang(en) { font-size:min(12vw,9svh); }
+  .intro-copy h1:lang(ja) { font-size: min(10vw,9svh); }
+  .travel-sticker { font-size:min(10vw,6.5svh); }
 }

@@ -494,6 +494,10 @@ export const en: Record<string, string> = {
   'share.poster.downloadFail': 'Download failed',
   'share.poster.shareFail': 'Sharing failed',
   'share.poster.downloadAria': 'Download poster image',
+  'share.poster.copyAria': 'Copy poster image',
+  'share.poster.copySuccess': 'Poster image copied. You can now paste it.',
+  'share.poster.copyUnsupported': 'This browser can’t copy images. Use the download button instead.',
+  'share.poster.copyFail': 'Couldn’t copy the poster image. Use the download button instead.',
   'share.poster.share': 'Share',
   'share.poster.shareFileTitle': '{year} Year in Radio',
   'share.poster.error.detail': '{failure}: {message}',
@@ -593,6 +597,8 @@ export const en: Record<string, string> = {
   // ── Intro animation / cache-restore toast ─────────────
   'intro.canvas.narrow': 'Your Year|in Radio',
   'intro.canvas.wide': 'Your Year in Radio',
+  'intro.subtitle': 'From your first CQ to your farthest contact.',
+  'intro.start': 'Start my review',
   'intro.scroll': 'Scroll down to start the review',
   'restore.toast': 'Restored your last analysis',
 };

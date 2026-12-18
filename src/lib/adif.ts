@@ -42,6 +42,7 @@ const FIELD_ALIASES: Record<string, keyof RawFields> = {
   QSLRDATE: 'qslDate',
   LOTW_QSL_RCVD: 'lotwQslRcvd',
   LOTW_QSLRDATE: 'lotwQslDate',
+  APP_LOTW_RXQSL: 'rxQsl',
   APP_LOTW_MODEGROUP: 'lotwModeGroup',
   APP_LOTW_CREDIT_GRANTED: 'lotwCredit',
 };
@@ -72,6 +73,7 @@ export interface RawFields {
   qslDate?: string;
   lotwQslRcvd?: string;
   lotwQslDate?: string;
+  rxQsl?: string;
   lotwModeGroup?: string;
   lotwCredit?: string;
 }
@@ -431,7 +433,8 @@ export function toQsoRecord(f: RawFields): QsoRecord | null {
 
   // LoTW 导出里确认状态在 LOTW_QSL_RCVD，也有用 QSL_RCVD 的
   const qslRcvd = (f.lotwQslRcvd || f.qslRcvd || '').trim().toUpperCase();
-  const qslDate = (f.lotwQslDate || f.qslDate || '').replace(/[^0-9]/g, '').slice(0, 8);
+  const rx = (f.rxQsl ?? '').replace(/[^0-9]/g, '');
+  const qslDate = (f.lotwQslDate || f.qslDate || rx.slice(0, 8) || '').replace(/[^0-9]/g, '').slice(0, 8);
 
   return {
     call,
@@ -452,6 +455,8 @@ export function toQsoRecord(f: RawFields): QsoRecord | null {
     dxcc: Number.isFinite(f.dxcc) ? f.dxcc : undefined,
     cont: f.cont?.trim().toUpperCase() || undefined,
     qslRcvd: qslRcvd === 'Y' ? 'Y' : qslRcvd === 'N' ? 'N' : undefined,
+    qslTime: rx.startsWith(qslDate) && /^\d{8}(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(rx)
+      ? rx.slice(8) : undefined,
     qslDate: qslDate.length === 8 ? qslDate : undefined,
     modeGroup: group,
   };
