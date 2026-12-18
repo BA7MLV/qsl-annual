@@ -143,53 +143,52 @@ export function parseDemo(
   onProgress: (p: ParseProgress) => void,
   lang: Lang = 'zh',
 ): ParseHandle {
-  const runner = startRunner(onProgress, lang);
-  let aborted = false;
-
-  const task = (async () => {
-    const res = await fetch(url);
+  // Pace only the bundled demo. A cached response may arrive in a single chunk.
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let runner: Runner | undefined;
+  const promise = (async () => {
+    const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) throw new Error(t(lang, 'parse.demoFailed', { status: res.status }));
-    const reader = res.body?.getReader();
-    const total = Number(res.headers.get('Content-Length') || 0);
-    runner.worker.postMessage({ type: 'parse-stream', name: 'demo.adi', total, tzOffsetHours: 8, lang });
-    if (!reader) {
-      const buf = await res.arrayBuffer();
-      runner.worker.postMessage({ type: 'chunk', buffer: buf });
-      runner.worker.postMessage({ type: 'end' });
-      return;
-    }
-    const startedAt = performance.now();
+    const bytes = await res.arrayBuffer();
+    controller.signal.throwIfAborted();
+    const total = bytes.byteLength;
+    const steps = 90;
+    let step = 0;
     let loaded = 0;
-    while (true) {
-      if (aborted) throw new DOMException('aborted', 'AbortError');
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      loaded += value.byteLength;
-      const copy = value.slice();
-      runner.worker.postMessage({ type: 'chunk', buffer: copy.buffer }, [copy.buffer]);
+    // Worker progress is interleaved with chunk messages. Keep one progress source.
+    runner = startRunner(() => {}, lang);
+    const worker = runner.worker;
+    worker.postMessage({ type: 'parse-stream', name: 'demo.adi', total, tzOffsetHours: 8, lang });
+    const started = performance.now();
+    timer = setInterval(() => {
+      const end = Math.ceil(total * ++step / steps);
+      if (end > loaded) {
+        const buffer = bytes.slice(loaded, end);
+        worker.postMessage({ type: 'chunk', buffer }, [buffer]);
+        loaded = end;
+      }
       onProgress({
-        phase: 'reading',
-        parsed: loaded,
-        totalBytes: total,
-        loadedBytes: loaded,
-        records: 0,
-        message: t(lang, 'parse.demoLoading'),
-        elapsedMs: Math.round(performance.now() - startedAt),
+        phase: 'reading', parsed: loaded, totalBytes: total, loadedBytes: loaded, records: 0,
+        message: t(lang, 'parse.demoLoading'), elapsedMs: Math.round(performance.now() - started),
+        demo: true,
       });
-    }
-    runner.worker.postMessage({ type: 'end' });
-  })();
-
-  task.catch(() => {
-    if (!aborted) runner.cancel();
-  });
+      if (step === steps) {
+        clearInterval(timer);
+        worker.postMessage({ type: 'end' });
+      }
+    }, 100);
+    const result = await runner.promise;
+    controller.signal.throwIfAborted();
+    return result;
+  })().finally(() => clearInterval(timer));
 
   return {
-    promise: runner.promise,
+    promise,
     cancel: () => {
-      aborted = true;
-      runner.cancel();
+      clearInterval(timer);
+      controller.abort();
+      runner?.cancel();
     },
   };
 }

@@ -18,7 +18,7 @@ const DB_VERSION = 1;
 const STORE = 'session';
 const KEY = 'last-result';
 /** 缓存结构版本：每年多了 gridPoints，v1 的结果直接作废，不做假补 */
-const PAYLOAD_VERSION = 4;
+const PAYLOAD_VERSION = 5;
 
 function openDb(lang: Lang = 'zh'): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

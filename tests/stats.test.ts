@@ -306,3 +306,16 @@ describe('详细报表与通联日期', () => {
     expect(build(rec({ ...base, TIME_ON: '' })).years[0].night.peakHourCount).toBe(0);
   });
 });
+
+describe('大洲归属', () => {
+  const base = { CALL: 'N0TEST', QSO_DATE: '20260102', TIME_ON: '123000' };
+  it('LoTW 缺少 CONT 时，对方 DXCC 映射到大洲并去重', () => {
+    const [y] = build(...[318, 339, 291, 230, 108, 474, 150].map(DXCC => rec({ ...base, DXCC }))).years;
+    expect(y.continents).toEqual(['AF', 'AS', 'EU', 'NA', 'OC', 'SA']);
+  });
+  it('优先使用有效的对方 CONT，忽略本站字段、未知编号和无效大洲代码', () => {
+    const [y] = build(rec({ ...base, CONT: 'eu', DXCC: 318 }), rec({ ...base, MY_DXCC: 291, CONT: 'XX', DXCC: 999 })).years;
+    expect(y.continents).toEqual(['EU']);
+    expect(build(rec(base)).years[0].continents).toEqual([]);
+  });
+});

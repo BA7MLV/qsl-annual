@@ -3,6 +3,7 @@
  * 称号引擎与 UI 只读产出结果，不再二次扫描原始记录。
  */
 import type { BandStat, ModeGroup, ModeStat, OdxRecord, QsoRecord, YearStats } from './types';
+import { resolveContinent } from './continents';
 import { canonicalMode } from './adif';
 import { gridDistanceKm, gridToLatLon } from './maidenhead';
 import { t, type Lang } from '../i18n';
@@ -152,7 +153,8 @@ export class StatsEngine {
     } else {
       b.dxccMissing++;
     }
-    if (rec.cont) b.continents.add(rec.cont.toUpperCase());
+    const continent = resolveContinent(rec.cont, rec.dxcc);
+    if (continent) b.continents.add(continent);
     if (rec.country) b.countries.set(rec.country, (b.countries.get(rec.country) ?? 0) + 1);
 
     b.daily.set(rec.date, (b.daily.get(rec.date) ?? 0) + 1);

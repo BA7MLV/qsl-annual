@@ -1,3 +1,4 @@
+import { wacCount } from '../lib/continents';
 import { useNearViewport } from '../hooks/useNearViewport';
 import { Component, Suspense, lazy, memo, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -100,6 +101,7 @@ export function Summary() {
       </Button>
     </div>
   );
+  const wac = wacCount(stats.continents);
   const confirmedDxcc = stats.dxccConfirmed;
   const modeGroups = [
     { label: t('summary.modeGroup.DATA'), value: stats.modeGroups.DATA, color: 'bg-apple-blue' },
@@ -183,18 +185,20 @@ export function Summary() {
                 </p>
               )}
             </div>
+            {wac > 0 && (
             <span
               className={[
                 'pill shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
-                stats.continents.length >= 6
+                wac >= 6
                   ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                   : 'bg-black/[0.05] text-[#6E6E73] dark:bg-white/[0.08] dark:text-[#98989D]',
               ].join(' ')}
             >
-              {stats.continents.length >= 6
+              {wac >= 6
                 ? t('summary.wac.done')
-                : t('summary.wac.partial', { n: stats.continents.length })}
+                : t('summary.wac.partial', { n: wac })}
             </span>
+            )}
           </div>
 
           <div className="mb-5 grid grid-cols-3 gap-3">
@@ -591,7 +595,7 @@ function GridMapSection({ stats }: { stats: YearStats }) {
               </div>
               <div>
                 <dt className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.grid.continents')}</dt>
-                <dd className="tnum mt-0.5 text-base font-bold">{stats.continents.length} / 6</dd>
+                <dd className="tnum mt-0.5 text-base font-bold">{stats.continents.length || '—'}</dd>
               </div>
               <div>
                 <dt className="text-[#6E6E73] dark:text-[#98989D]">{t('summary.grid.farthest')}</dt>

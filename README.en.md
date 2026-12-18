@@ -79,13 +79,13 @@ Fetch your log from ARRL LoTW or import a local ADIF file, explore annual statis
 
 ## Quick start
 
-### Try it online
+### Try the development demo
 
-Open <https://ba7mlv.github.io/qsl-annual/> and click **载入演示日志** (Load demo log) to walk through the whole flow with 2,420 synthetic records for station BA7MLV. No account needed.
+In local development, click **载入演示日志** (Load demo log) to walk through the whole flow with 2,420 synthetic records for station BA7MLV. No account needed.
 
 ### Three steps to a report
 
-1. **Choose a log source.** Click **载入演示日志** if you have no log yet. Otherwise select **本地 .adi 文件导入** (Import local ADIF) and drop in an `.adi`, `.adif`, or `.txt` file, or select **LoTW 账号拉取** (Fetch from LoTW), enter your credentials and a start date, and decide whether to fetch only confirmed QSOs. The interface follows your browser language (Simplified or Traditional Chinese, English, or Japanese).
+1. **Choose a log source.** Select **本地 ADIF** (Import local ADIF) and drop in an `.adi`, `.adif`, or `.txt` file, or select **LoTW 账号** (Fetch from LoTW), enter your credentials and a start date, and decide whether to fetch only confirmed QSOs. The interface follows your browser language (Simplified or Traditional Chinese, English, or Japanese).
 2. **Explore the report.** Pick a year from your log to see QSO and QSL totals, band and mode breakdowns, operating hours, DXCC, satellite rankings, the grid map, and ODX.
 3. **Share it.** Click **生成分享海报** (Create share poster) for an 8:5 white card; **分享** (Share) opens the system share sheet and falls back to a download. **生成分享视频** (Create share video) records a 36-second landscape clip locally.
 
@@ -98,7 +98,7 @@ Open <https://ba7mlv.github.io/qsl-annual/> and click **载入演示日志** (Lo
 
 | Source | Description | Proxy needed |
 | --- | --- | --- |
-| Built-in demo | `public/demo/demo.adi`, parsed by the same pipeline as real logs | No |
+| Development demo | `demo/demo.adi`, parsed by the same pipeline as real logs | No |
 | Local file | Read in chunks by the browser, up to 200 MB, never uploaded | No |
 | LoTW fetch | Credentials pass through the open-source Cloudflare Worker in this repo and on to `lotw.arrl.org` | Yes |
 
@@ -162,14 +162,14 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. By defaul
 
 ### Demo and load-test data
 
-The [built-in demo log](public/demo/demo.adi) contains 2,420 synthetic records (970 in 2025 and 1,450 in 2026, including Chinese comments, satellite, and EME contacts) and goes through the same parser as real logs. The generator splits a count into 0.6 / 0.4 across the two years and adds 10 EME records per year, so passing 2400 yields 2,420. To regenerate it or create a large fixture:
+The [built-in demo log](demo/demo.adi) contains 2,420 synthetic records (970 in 2025 and 1,450 in 2026, including Chinese comments, satellite, and EME contacts) and goes through the same parser as real logs. The generator splits a count into 0.6 / 0.4 across the two years and adds 10 EME records per year, so passing 2400 yields 2,420. To regenerate it or create a large fixture:
 
 ```bash
-node scripts/gen-adif.mjs 2400 public/demo/demo.adi
+node scripts/gen-adif.mjs 2400 demo/demo.adi
 npm run fixture:big
 ```
 
-Drop the generated `public/demo/big-sample.adi` into the import area to see bytes read, record count, and processing stage.
+Drop the generated `demo/big-sample.adi` into the import area to see bytes read, record count, and processing stage.
 
 ### README screenshots
 
@@ -206,7 +206,7 @@ Set `ALLOWED_ORIGINS` in [worker/wrangler.toml](worker/wrangler.toml) to your fr
 VITE_LOTW_PROXY=https://<YOUR_WORKER>.workers.dev npm run build
 ```
 
-If `VITE_LOTW_PROXY` is unset, production builds use `https://qsl-annual-lotw-proxy.letjsproxy.workers.dev`. If that proxy is unavailable or rejects the current origin, local imports and the demo still work.
+If `VITE_LOTW_PROXY` is unset, production builds use `https://qsl-annual-lotw-proxy.letjsproxy.workers.dev`. If that proxy is unavailable or rejects the current origin, local imports still work.
 
 To deploy the proxy through GitHub Actions, configure the following:
 

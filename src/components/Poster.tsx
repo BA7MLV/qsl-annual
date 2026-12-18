@@ -1,3 +1,4 @@
+import { wacCount } from '../lib/continents';
 import { forwardRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useI18n, t, isChinese } from '../i18n';
@@ -201,6 +202,7 @@ export const Poster = forwardRef<
   const subs = badges.all.slice(1, 4);
   const topModes = stats.modes.slice(0, 2).map((m) => `${m.label} ${Math.round(m.share)}%`).join(', ');
   const peakHour = String(stats.night.peakHour).padStart(2, '0');
+  const wac = wacCount(stats.continents);
   const continents = stats.continents.map((c) => continentName(c, lang));
   const call = stats.callsign || 'HAM';
 
@@ -242,8 +244,10 @@ export const Poster = forwardRef<
             </div>
             <h2 className="mt-1 truncate text-[21px] font-bold leading-tight tracking-tight">
               {tr('poster.headline.pre')}
-              <span className="tnum text-[#0A84FF]">{stats.continents.length}</span>
-              {tr('poster.headline.mid')}
+              {stats.continents.length > 0 && <>
+                <span className="tnum text-[#0A84FF]">{stats.continents.length}</span>
+                {tr('poster.headline.mid')}
+              </>}
               <span className="tnum text-[#0A84FF]">{stats.dxccCount}</span>
               {tr('poster.headline.post')}
             </h2>
@@ -281,15 +285,15 @@ export const Poster = forwardRef<
                     {c}
                   </span>
                 ))}
-                <span
+                {wac > 0 && (<span
                   className={[
                     'tnum whitespace-nowrap rounded-full px-1.5 py-[4px] font-semibold leading-none',
                     tagSize,
-                    continents.length >= 6 ? 'bg-white text-[#0A84FF]' : 'bg-white/15 text-white',
+                    wac >= 6 ? 'bg-white text-[#0A84FF]' : 'bg-white/15 text-white',
                   ].join(' ')}
                 >
-                  {continents.length >= 6 ? tr('poster.wac.done') : tr('poster.wac.partial', { n: continents.length })}
-                </span>
+                  {wac >= 6 ? tr('poster.wac.done') : tr('poster.wac.partial', { n: wac })}
+                </span>)}
               </div>
             ) : (
               <div className={['mt-auto leading-[1.15] text-white/75', tagSize].join(' ')}>{tr('poster.noCont')}</div>

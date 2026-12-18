@@ -11,7 +11,7 @@ import { DEMO_PREVIEW } from '../src/lib/demoPreview';
  */
 describe('首屏演示预览', () => {
   it('三个数与 demo.adi 的实际统计一致', () => {
-    const path = fileURLToPath(new URL('../public/demo/demo.adi', import.meta.url));
+    const path = fileURLToPath(new URL('../demo/demo.adi', import.meta.url));
     const engine = new StatsEngine({ tzOffsetHours: 8 });
     for (const raw of parseAdif(readFileSync(path, 'utf8'))) {
       const rec = toQsoRecord(raw);

@@ -106,6 +106,7 @@ export interface YearStats {
 }
 
 export interface ParseProgress {
+  demo?: boolean;
   phase: 'reading' | 'parsing' | 'aggregating' | 'done';
   parsed: number;
   totalBytes: number;

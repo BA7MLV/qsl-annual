@@ -121,7 +121,7 @@ export function buildChapters(stats: YearStats, lang: Lang = 'zh'): ChapterItem[
       line: tt('story.chapter.qsl.line', {
         qsl: fmtNumber(stats.qslTotal),
         rate: stats.qslRate.toFixed(1),
-        continents: stats.continents.length,
+        continents: stats.continents.length || '—',
         grids: stats.grids.count,
       }),
       tone: 'bg-[#ECFDF5] dark:bg-[#132A22]',

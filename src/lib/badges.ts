@@ -155,7 +155,7 @@ const rules: Rule[] = [
         detail: t(lang, 'badges.dxcc.detail', {
           dxcc: s.dxccCount,
           confirmed: s.dxccConfirmed,
-          continents: s.continents.length,
+          continents: s.continents.length || '—',
         }),
         score: 20 + Math.min(60, (s.dxccConfirmed - 30) * 1.2),
       };

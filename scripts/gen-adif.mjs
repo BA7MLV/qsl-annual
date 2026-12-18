@@ -11,7 +11,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 const COUNT = Number(process.argv[2] || 2400);
-const OUT = resolve(process.argv[3] || 'public/demo/demo.adi');
+const OUT = resolve(process.argv[3] || 'demo/demo.adi');
 
 // xorshift32，保证每次生成的数据一致
 let seed = 0x9e3779b9;

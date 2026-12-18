@@ -1,0 +1,61 @@
+.source-stage .source-tabs .seg-btn { flex: 1 1 0; min-height: 38px; min-width: 0; }
+.lotw-form label[for] { display:block; font-size: 13px; font-weight: 550; margin-bottom: 6px; }
+.lotw-input {
+  display:block; width:100%; min-width:0; height:48px; padding:0 14px;
+  font-size:16px; border-radius:13px; background:#fafafa; color:inherit;
+  border:1px solid #c9cbd0; transition:border-color .15s, box-shadow .15s;
+}
+.lotw-input::placeholder { color:#73747b; text-transform:none; font-family:system-ui,sans-serif; }
+.dark .lotw-input { background:#252529; border-color:#55555c; color-scheme:dark; }
+.dark .lotw-input::placeholder { color:#a3a3ab; }
+.lotw-input:focus { outline:none; border-color:#0071e3; box-shadow:0 0 0 3px #0080ff30; }
+.lotw-input:user-invalid:not(:focus) { border-color:#e0394d; }
+#lotw-password { padding-right:52px; }
+.lotw-eye { position:absolute; inset:2px 3px 2px auto; width:44px; display:grid; place-items:center; opacity:.72; border-radius:11px; }
+.lotw-eye:hover { opacity:1; }
+.lotw-submit {
+  display:flex; align-items:center; justify-content:center; gap:9px; width:100%;
+  min-height:48px; border-radius:100px; background:#006bd6; color:white; font-size:16px; font-weight:600;
+}
+.lotw-submit:hover { background:#005ebd; }
+.lotw-submit:active { background:#004e9d; }
+.rx-spectrum {
+  display:flex; justify-content:center; align-items:center; height:118px;
+  gap:clamp(2px, .7vw, 5px); color:#0071e3;
+}
+.dark .rx-spectrum { color:#49aaff; }
+.rx-spectrum i { width:4px; border-radius:4px; background:currentColor; }
+@media (prefers-reduced-motion:no-preference) {
+  .rx-spectrum i { animation:rx-wave 2.1s ease-in-out infinite; }
+  @keyframes rx-wave {
+    0%,100% { transform:scaleY(.28); opacity:.38; }
+    38% { transform:scaleY(1); opacity:1; }
+    60% { transform:scaleY(.57); opacity:.72; }
+    72% { transform:scaleY(.78); opacity:.9; }
+  }
+}
+
+.radio-entry { position:relative; isolation:isolate; background:#fff; }
+.dark .radio-entry { background:#000; }
+.radio-entry .radio-intro, .radio-entry .source-stage { background:transparent; }
+.signal-layer { position:absolute; inset:0; pointer-events:none; overflow:clip; }
+.signal-layer canvas { display:block; position:sticky; top:0; width:100%; height:max(370px,100dvh); }
+.signal-layer.still canvas { position:relative; }
+.radio-entry .source-stage { position:relative; }
+.source-stage > div {
+  opacity:calc(.2 + var(--arrival,1) * .8);
+  transform:translateY(calc((1 - var(--arrival,1)) * 38px)) scale(calc(.96 + var(--arrival,1) * .04));
+  transform-origin:50% 15%;
+}
+.source-stage > div:focus-within { opacity:1; transform:none; }
+.source-stage .source-card { position:relative; isolation:isolate; }
+.source-card::before {
+  content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none;
+  background:radial-gradient(circle, #2877ef 1px,transparent 1.2px) 0 0 / 5px 5px;
+  mask-image:radial-gradient(ellipse 35% 115px at 0 0, #0003, transparent),
+             radial-gradient(ellipse 35% 115px at 100% 0, #0003, transparent);
+}
+.dark .source-card::before { filter:brightness(1.6); }
+@media (prefers-reduced-motion:reduce) {
+  .source-stage > div { transform:none; opacity:1; }
+}

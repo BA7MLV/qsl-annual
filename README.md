@@ -81,11 +81,11 @@
 
 ### 在线使用
 
-打开 <https://ba7mlv.github.io/qsl-annual/>，点击「载入演示日志」即可用内置的 2,420 条模拟记录（台站呼号 BA7MLV）走完整流程，不需要账号。
+在本地开发模式下，点击「载入演示日志」即可用内置的 2,420 条模拟记录（台站呼号 BA7MLV）走完整流程，不需要账号。
 
 ### 三步拿到报告
 
-1. **选择日志来源。** 没有日志可点「载入演示日志」；有日志可选「本地 .adi 文件导入」，拖入 `.adi`、`.adif` 或内容为 ADIF 的 `.txt` 文件；也可以选「LoTW 账号拉取」，填写 LoTW 凭据与起始日期，并决定是否只拉取已确认的 QSL。
+1. **选择日志来源。** 开发模式可点「载入演示日志」；有日志可选「本地 ADIF」，拖入 `.adi`、`.adif` 或内容为 ADIF 的 `.txt` 文件；也可以选「LoTW 账号」，填写 LoTW 凭据与起始日期，并决定是否只拉取已确认的 QSL。
 2. **浏览年度报告。** 选择日志中已有的年份，查看通联与确认数量、频段 / 模式分布、通联时段、DXCC、卫星排名、网格地图与 ODX。
 3. **分享。** 点「生成分享海报」得到一张 8:5 白色横版卡，点「分享」调用系统分享面板（不支持时退回下载）；点「生成分享视频」可在本机录制 36 秒横屏短片。
 
@@ -98,7 +98,7 @@
 
 | 来源 | 说明 | 是否需要代理 |
 | --- | --- | --- |
-| 内置演示 | `public/demo/demo.adi`，与真实日志走同一套解析流程 | 否 |
+| 开发版演示 | `demo/demo.adi`，与真实日志走同一套解析流程 | 否 |
 | 本地文件 | 浏览器分片读取，最大 200 MB，文件不上传 | 否 |
 | LoTW 拉取 | 凭据经同仓库开源的 Cloudflare Worker 内存透传至 `lotw.arrl.org` | 是 |
 
@@ -162,14 +162,14 @@ npm run dev
 
 ### 演示与压测数据
 
-[内置演示日志](public/demo/demo.adi) 包含 2,420 条模拟记录（2025 年 970 条、2026 年 1,450 条，含中文注释、卫星与 EME 通联），与真实日志走同一套解析流程。生成器按 `0.6 / 0.4` 分配两年，每年再额外补 10 条 EME 记录，所以传入 2400 会得到 2,420 条。可用以下命令重新生成，或生成压测文件：
+[内置演示日志](demo/demo.adi) 包含 2,420 条模拟记录（2025 年 970 条、2026 年 1,450 条，含中文注释、卫星与 EME 通联），与真实日志走同一套解析流程。生成器按 `0.6 / 0.4` 分配两年，每年再额外补 10 条 EME 记录，所以传入 2400 会得到 2,420 条。可用以下命令重新生成，或生成压测文件：
 
 ```bash
-node scripts/gen-adif.mjs 2400 public/demo/demo.adi
+node scripts/gen-adif.mjs 2400 demo/demo.adi
 npm run fixture:big
 ```
 
-将生成的 `public/demo/big-sample.adi` 拖进导入区，可查看读入字节数、记录数和处理阶段。
+将生成的 `demo/big-sample.adi` 拖进导入区，可查看读入字节数、记录数和处理阶段。
 
 ### README 截图
 
@@ -206,7 +206,7 @@ npm run build
 VITE_LOTW_PROXY=https://<YOUR_WORKER>.workers.dev npm run build
 ```
 
-未配置 `VITE_LOTW_PROXY` 时，生产构建默认使用 `https://qsl-annual-lotw-proxy.letjsproxy.workers.dev`。如果代理不可用或拒绝当前来源，本地导入和演示仍可使用。
+未配置 `VITE_LOTW_PROXY` 时，生产构建默认使用 `https://qsl-annual-lotw-proxy.letjsproxy.workers.dev`。如果代理不可用或拒绝当前来源，本地导入仍可使用。
 
 若通过 GitHub Actions 自动发布代理，在仓库的 Actions 配置中填写：
 

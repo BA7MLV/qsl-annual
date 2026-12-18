@@ -1,12 +1,6 @@
 import { useNearViewport } from '../hooks/useNearViewport';
 
-// 让每格的着墨率取决于它在 4×4 Bayer 矩阵中的位置：同一个灰阶会得到规则的疏密纹理。
-const BAYER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-];
+import { BAYER } from '../lib/dither';
 
 const ink = {
   blue: 'text-sky-700/55 dark:text-sky-300/50',

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowDown, Radio } from 'lucide-react';
+import { BAYER } from '../lib/dither';
 import { useDark } from '../hooks/useDark';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useI18n } from '../i18n';
@@ -39,6 +40,41 @@ function titleCells(width: number, height: number, cell: number, lines: string[]
   return cells;
 }
 
+function smooth(value: number) {
+  const x = Math.max(0, Math.min(1, value));
+  return x * x * (3 - 2 * x);
+}
+
+// The ASCII beam and the dither share a centreline at the handoff.
+// Sampling on a fixed screen grid keeps the dots aligned as the wave bends.
+function paintSignal(ctx: CanvasRenderingContext2D, w: number, h: number, p: number, dark: boolean) {
+  const mix = smooth((p - .08) / .76);
+  const pitch = Math.max(3, Math.round(w / 400));
+  const spread = h * (.065 + mix * .22);
+  const fade = smooth((p - .03) / .29);
+  ctx.globalAlpha = fade * (dark ? .34 : .28);
+  ctx.fillStyle = dark ? '#559dff' : '#2563db';
+  for (let col = 0; col * pitch < w; col++) {
+    const u = col * pitch / w;
+    const a = u * 10;
+    const start = .66 + .065 * Math.sin(a) * Math.cos(a * .43);
+    const crest = .48 + .19 * Math.sin(a * .85 + 2.2 * p) + .055 * Math.cos(2 * a - p);
+    const mid = h * (start + (crest - start) * mix);
+    const edge = smooth((Math.abs(u - .5) - .06) * 3.8);
+    const gain = 1 - mix * .88 * (1 - edge);
+    const first = Math.max(0, Math.floor((mid - spread) / pitch));
+    for (let row = first; row * pitch < Math.min(h, mid + spread); row++) {
+      const v = (row * pitch - mid) / spread;
+      const ripple = .5 + .5 * Math.cos(v * 15 + Math.sin(a + v * 3) * 2 - p * 5);
+      const density = gain * (1 - v * v) ** 2 * (.13 + .82 * ripple ** 2);
+      if (density * 16 > BAYER[row % 4][col % 4] + .5) {
+        ctx.fillRect(col * pitch, row * pitch, pitch - 1, pitch - 1);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function RadioIntro() {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -50,6 +86,7 @@ export function RadioIntro() {
   useEffect(() => {
     const el = root.current!;
     const surface = canvas.current!;
+    const stage = el.parentElement!;
     const ctx = surface.getContext('2d');
     if (!ctx) return;
     let frame = 0, last = -100, w = 0, h = 0, p = 0, cell = 5;
@@ -61,24 +98,30 @@ export function RadioIntro() {
       return [titleNarrow.slice(0, mid), titleNarrow.slice(mid)];
     })();
     const glyphs = '.:+*#%@';
+    let dirty = true, phase = 0;
     const draw = (now: number) => {
       frame = 0;
-      if (document.hidden || p >= 1) return;
-      if (now - last >= 1000 / 24 || reduced) {
+      if (document.hidden || !w || !h) return;
+      if (dirty || now - last >= 1000 / 24) {
+        dirty = false;
         ctx.clearRect(0, 0, w, h);
+        if (p > .03) paintSignal(ctx, w, h, p, dark);
+        if (p >= .46) return;
+        const dissolve = smooth(p / .42);
         ctx.font = `700 ${cell * 1.4}px ui-monospace, Menlo, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const t = reduced ? 0 : now / 1800;
+        if (!reduced) phase += Math.min(50, now - last) / 1800;
+        const t = phase;
         for (const point of cells) {
-          const drift = p * p;
-          const x = point.x + Math.sin(point.seed) * drift * w * .35;
-          const y = point.y + Math.cos(point.seed * 2) * drift * h * .3;
+          const drift = dissolve * dissolve;
+          const x = point.x + Math.sin(point.seed) * drift * w * .12;
+          const y = point.y + (h * .66 - point.y + Math.cos(point.seed * 2) * h * .09) * drift;
           const sweep = Math.sin(point.x / w * 6 - t * .6);
           const index = Math.min(6, Math.max(2, Math.floor(point.density * 3 + sweep * .7 + 1.8 + (point.seed % 3) * .45)));
           const accent = w < 700 ? point.y > h * .39 && point.x < w * .5 : point.x > w * .5 && point.x < w * .73;
           ctx.fillStyle = accent ? (dark ? '#85b8ff' : '#235ce0') : (dark ? '#ededf0' : '#222227');
-          ctx.globalAlpha = (1 - p) * (.78 + .22 * point.density);
+          ctx.globalAlpha = (1 - dissolve) * (.78 + .22 * point.density);
           ctx.fillText(glyphs[index], x, y);
         }
         // 稀疏的字符波束。无图片，也没有逐帧改变页面布局。
@@ -87,10 +130,11 @@ export function RadioIntro() {
         for (let x = 0; x < w; x += gap) {
           const a = x / w * 10;
           for (let row = -5; row <= 5; row++) {
-            const wave = Math.sin(a + t * .32 + row * .14) * Math.cos(a * .43 - t * .18);
+            const moving = Math.sin(a + t * .32 + row * .14) * Math.cos(a * .43 - t * .18);
+            const wave = moving + (Math.sin(a) * Math.cos(a * .43) - moving) * smooth(p / .25);
             const y = h * .66 + wave * h * .065 + row * gap * .8;
             ctx.fillStyle = dark ? '#96a5c8' : '#556581';
-            ctx.globalAlpha = (1 - p) * (.16 + .32 * (1 - Math.abs(row) / 6));
+            ctx.globalAlpha = (1 - smooth(p / .44)) * (.16 + .32 * (1 - Math.abs(row) / 6));
             ctx.fillText(glyphs[(Math.floor(x / gap) + Math.abs(row)) % 4], x, y);
           }
         }
@@ -100,9 +144,14 @@ export function RadioIntro() {
       if (!reduced) frame = requestAnimationFrame(draw);
     };
     const update = () => {
-      p = reduced ? 0 : Math.max(0, Math.min(1, -el.getBoundingClientRect().top / el.offsetHeight * 1.5));
-      el.style.setProperty('--exit', String(p));
-      if (!frame && !reduced) frame = requestAnimationFrame(draw);
+      const bounds = el.getBoundingClientRect();
+      if (!bounds.height) return;
+      const next = Math.max(0, Math.min(1, -bounds.top / bounds.height));
+      if (next !== p) dirty = true;
+      p = next;
+      el.style.setProperty('--exit', String(p * 2));
+      stage.style.setProperty('--arrival', String(reduced ? 1 : smooth((p - .08) / .62)));
+      if (!frame && !reduced && (dirty || p < .46)) frame = requestAnimationFrame(draw);
     };
     const measure = () => {
       w = Math.round(surface.clientWidth);
@@ -115,8 +164,12 @@ export function RadioIntro() {
       cell = w < 700 ? 3.8 : 5;
       // 窄屏按字典给的两行画，宽屏用整句；混着传会让窄屏第一行变成整句而画出边界
       cells = titleCells(w, h, cell, w < 700 ? titleLines : [titleWide]);
+      dirty = true;
       update();
-      if (reduced) draw(0);
+      if (reduced) {
+        p = 0;
+        draw(0);
+      }
     };
     const resize = new ResizeObserver(measure);
     resize.observe(surface);
@@ -134,17 +187,22 @@ export function RadioIntro() {
   }, [reduced, dark, titleNarrow, titleWide]);
 
   return (
+    <>
+    <div className={reduced ? 'signal-layer still' : 'signal-layer'} aria-hidden="true">
+      <canvas ref={canvas} />
+    </div>
     <section ref={root} className="radio-intro night-sky" aria-labelledby="intro-title">
       <h1 id="intro-title" className="sr-only">{t('intro.title')}</h1>
-      <canvas ref={canvas} aria-hidden="true" />
+
       <button type="button" className="radio-start" onClick={() => {
         const source = document.getElementById('sources');
         source?.focus({ preventScroll: true });
-        source?.scrollIntoView({ block: 'start' });
+        source?.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
       }}>
         {t('intro.scroll')}
         <ArrowDown size={20} strokeWidth={1.5} />
       </button>
     </section>
+    </>
   );
 }

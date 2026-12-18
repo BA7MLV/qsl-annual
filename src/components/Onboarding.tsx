@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import './onboarding.css';
 import { useApp } from '../store';
-import { Button, Segmented } from './Button';
-import { Spinner } from './Spinner';
+import { Segmented } from './Button';
+
 import { EaseHeight } from './EaseHeight';
 import { RadioIntro } from './RadioIntro';
-import { useDelayedFlag } from '../hooks/useDelayedFlag';
+
 import { parseFile, parseNetworkResponse, parseDemo } from '../lib/parserClient';
 import type { ParseHandle } from '../lib/parserClient';
 import { LotwIntegrityError, StreamBrokenError } from '../lib/parserClient';
@@ -18,7 +18,7 @@ import {
   Check,
   FileUp,
   Lock,
-  Radio,
+  Eye, EyeOff, Radio,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -36,6 +36,19 @@ export function Onboarding() {
   const lastTaskRef = useRef<(() => Promise<void>) | null>(null);
 
   const busy = progress !== null;
+  const panel = useRef<HTMLDivElement>(null);
+  const previous = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (busy) {
+      panel.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: 'nearest' });
+    } else {
+      cancelRef.current = null;
+      previous.current?.focus({ preventScroll: true });
+      previous.current = null;
+    }
+  }, [busy]);
+  useEffect(() => () => cancelRef.current?.(), []);
   const onParsed = useCallback((res: ParseResult) => {
     applyResult(res);
     setView('journey');
@@ -43,7 +56,9 @@ export function Onboarding() {
 
   const runTask = useCallback(
     async (start: (onProgress: (p: ParseProgress) => void) => ParseHandle) => {
+      if (cancelRef.current) return;
       setError(null);
+      setProgress({ phase: 'reading', message: t('onboarding.progress.reading'), parsed: 0, loadedBytes: 0, totalBytes: 0, records: 0 });
       const handle = start((p) => setProgress(p));
       cancelRef.current = handle.cancel;
       try {
@@ -84,11 +99,14 @@ export function Onboarding() {
   );
 
   return (
-    <>
+    <div className="radio-entry">
       <RadioIntro />
       <section id="sources" tabIndex={-1} className="source-stage px-4 outline-none">
-      <div className="mx-auto w-full max-w-2xl">
-      <div className="card p-5">
+      <div className="mx-auto w-full max-w-[540px]">
+      <div className="card source-card p-5 sm:p-8" onFocusCapture={e => {
+        if (!busy && e.target instanceof HTMLElement) previous.current = e.target;
+      }}>
+      <div hidden={busy}>
         {result && (
           <button type="button" className="mb-5 flex items-center gap-2 text-sm text-apple-blue" onClick={() => setView('journey')}>
             {t('onboarding.reopen')} <ArrowRight size={15} />
@@ -108,10 +126,11 @@ export function Onboarding() {
           ]}
           value={tab}
           onChange={(v) => {
+            lastTaskRef.current = null;
             setTab(v);
             setError(null);
           }}
-          className="mb-6"
+          className="mb-6 source-tabs" size="md"
         />
 
         {/* 两个来源的高度差 191px：换 tab 时高度连续跟过去，下面的说明与页脚不被瞬推 */}
@@ -137,7 +156,7 @@ export function Onboarding() {
         {/* 错误框插在中间，展开时把「重试」和下面的内容连续推开 */}
         <EaseHeight open={error !== null}>
           {error && (
-          <div className="mt-4 rounded-panel bg-[#FF375F]/10 p-3 text-xs leading-relaxed text-[#D70015] dark:text-[#FF6961]">
+          <div role="alert" className="mt-4 rounded-panel bg-[#FF375F]/10 p-3 text-xs leading-relaxed text-[#D70015] dark:text-[#FF6961]">
             <div className="flex items-start gap-2">
               <TriangleAlert size={14} className="mt-0.5 shrink-0" />
               <div className="min-w-0 flex-1 space-y-1">
@@ -168,37 +187,22 @@ export function Onboarding() {
           )}
         </EaseHeight>
 
-        {/* 进度面板自己决定出现与收尾，这里只负责它占的高度连续变化 */}
-        <EaseHeight>
-          <ProgressPanel
-            progress={progress}
-            onCancel={cancelRef.current ?? undefined}
-            dismissed={error !== null}
-            done={false}
-          />
-        </EaseHeight>
-
-        {/* 「没有 LoTW 账号」那一行：解析期间隐藏，隐藏时同样把空间收回去，不瞬跳 */}
-        <EaseHeight open={!result && !progress}>
-          <div className="mt-5 flex flex-col items-center justify-between gap-3 sm:flex-row">
-            <span className="text-xs text-[#6E6E73] dark:text-[#98989D]">
-              {t('onboarding.demo.hint')}
-            </span>
-            <Button
-              variant="tertiary"
-              icon={<Sparkles size={14} />}
-              busy={busy}
-              onClick={() =>
-                void runTask((onProgress) =>
-                  parseDemo(`${import.meta.env.BASE_URL}demo/demo.adi`, onProgress, lang),
-                )
-              }
-            >
-              {t('onboarding.demo.button')}
-            </Button>
-          </div>
-        </EaseHeight>
-
+        {import.meta.env.DEV && !result && (
+          <button type="button" className="mx-auto mt-3 flex min-h-9 items-center gap-1.5 px-2 text-xs text-apple-blue hover:underline"
+            onClick={() => {
+              const task = () => runTask(cb => parseDemo(`${import.meta.env.BASE_URL}demo/demo.adi`, cb, lang));
+              lastTaskRef.current = task;
+              void task();
+            }}>
+            <Sparkles size={13} aria-hidden />{t('onboarding.demo.button')}
+          </button>
+        )}
+      </div>
+      {progress && (
+        <div ref={panel} tabIndex={-1} className="outline-none">
+          <ProgressPanel progress={progress} onCancel={() => cancelRef.current?.()} />
+        </div>
+      )}
       </div>
       <p className="mt-5 pb-4 text-center text-[11px] leading-relaxed text-[#6E6E73] dark:text-[#98989D]">
         <Lock size={11} className="mr-1 inline" />
@@ -206,7 +210,7 @@ export function Onboarding() {
       </p>
       </div>
       </section>
-    </>
+    </div>
   );
 }
 
@@ -224,7 +228,7 @@ function LotwForm({
   onDone: (r: ParseResult) => void;
   onStart: (cancel: () => void) => void;
   /** 把「再来一次」交给外层，失败时原地出现重试 */
-  onTask: (task: () => Promise<void>) => void;
+  onTask: (task: (() => Promise<void>) | null) => void;
 }) {
   const [callsign, setCallsign] = useState('');
   const [password, setPassword] = useState('');
@@ -236,6 +240,8 @@ function LotwForm({
   const startedAt = useRef<number>(0);
 
   const submit = async () => {
+    if (busy) return;
+    setShowPw(false);
     startedAt.current = performance.now();
     if (!callsign.trim() || !password) {
       onError(t('onboarding.lotw.missing'));
@@ -303,19 +309,23 @@ function LotwForm({
           !cancelledByUser &&
           (err instanceof LotwIntegrityError || err instanceof StreamBrokenError);
         if (!retriable) throw err;
-        onProgress(null);
+        connecting(t('onboarding.lotw.retrying'));
         await new Promise((r) => setTimeout(r, 1200));
         if (cancelledByUser) throw new DOMException('aborted', 'AbortError');
         connecting(t('onboarding.lotw.retrying'));
         parsed = await attempt(t('onboarding.lotw.retrying'));
       }
+      if (cancelledByUser) throw new DOMException('aborted', 'AbortError');
+      onTask(null);
+      setPassword('');
       setCallsignOverride(callsign.trim().toUpperCase());
       onDone(parsed);
       onProgress(null);
     } catch (err) {
       onProgress(null);
       // 自己取消的不算失败：静默收起即可
-      if (err instanceof DOMException && err.name === 'AbortError') {
+      if (cancelledByUser || (err instanceof DOMException && err.name === 'AbortError')) {
+        onTask(null);
         toast(t('onboarding.cancelled.fetch'));
         return;
       }
@@ -335,80 +345,44 @@ function LotwForm({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label={t('onboarding.lotw.user')}>
-          <input
-            type="text"
-            value={callsign}
-            onChange={(e) => setCallsign(e.target.value.toUpperCase())}
-            placeholder={t('onboarding.lotw.user.ph')}
-            autoComplete="username"
-            className="w-full rounded-panel border border-black/[0.06] bg-apple-bg px-4 py-3 font-mono text-sm uppercase outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
-          />
-        </Field>
-        <Field label={t('onboarding.lotw.since')}>
-          <input
-            type="date"
-            value={since}
-            onChange={(e) => setSince(e.target.value)}
-            className="w-full rounded-panel border border-black/[0.06] bg-apple-bg px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
-          />
-        </Field>
-      </div>
-
-      <Field label={t('onboarding.lotw.password')}>
-        <div className="flex gap-2">
-          <input
-            type={showPw ? 'text' : 'password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={t('onboarding.lotw.password.ph')}
-            autoComplete="current-password"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !busy) void submit();
-            }}
-            className="w-full rounded-panel border border-black/[0.06] bg-apple-bg px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-apple-blue dark:border-white/[0.08] dark:bg-white/[0.06]"
-          />
-          <Button variant="tertiary" onClick={() => setShowPw((v) => !v)} aria-label={t('onboarding.lotw.showPw')}>
-            {showPw ? t('onboarding.lotw.hide') : t('onboarding.lotw.show')}
-          </Button>
+    <form className="lotw-form" onSubmit={e => { e.preventDefault(); void submit(); }}
+      onChange={() => { onTask(null); onError(null); }}>
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
+        <div>
+          <label htmlFor="lotw-login">{t('onboarding.lotw.user')}</label>
+          <input id="lotw-login" name="username" required pattern=".*\S.*" type="text"
+            value={callsign} onChange={e => setCallsign(e.target.value)}
+            autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="username"
+            className="lotw-input font-mono uppercase" placeholder={t('onboarding.lotw.user.ph')} />
         </div>
-      </Field>
-
-      <label className="flex cursor-pointer items-center gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
-        <input
-          type="checkbox"
-          checked={confirmedOnly}
-          onChange={(e) => setConfirmedOnly(e.target.checked)}
-          className="h-4 w-4 rounded-chip accent-apple-blue"
-        />
-        {t('onboarding.lotw.confirmedOnly')}
-      </label>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="primary"
-          busy={busy}
-          onClick={() => void submit()}
-          icon={<Radio size={15} />}
-        >
-          {t('onboarding.lotw.submit')}
-        </Button>
-        <span className="text-[11px] text-[#6E6E73] dark:text-[#98989D]">
-          {t('onboarding.lotw.via.pre')}<span className="font-mono">worker/</span>{t('onboarding.lotw.via.post')}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-xs font-medium text-[#6E6E73] dark:text-[#98989D]">{label}</span>
-      {children}
-    </label>
+        <div>
+          <label htmlFor="lotw-password">{t('onboarding.lotw.password')}</label>
+          <div className="relative">
+            <input id="lotw-password" name="password" required type={showPw ? 'text' : 'password'}
+              value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password"
+              autoCapitalize="none" spellCheck={false} className="lotw-input"
+              placeholder={t('onboarding.lotw.password.ph')} />
+            <button type="button" className="lotw-eye" aria-label={t('onboarding.lotw.showPw')}
+              aria-pressed={showPw} onClick={() => setShowPw(v => !v)}>
+              {showPw ? <EyeOff size={19} /> : <Eye size={19} />}
+            </button>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="lotw-since">{t('onboarding.lotw.since')}</label>
+          <input id="lotw-since" name="since" type="date" className="lotw-input"
+            value={since} onChange={e => setSince(e.target.value)} />
+        </div>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
+          <input type="checkbox" checked={confirmedOnly} onChange={e => setConfirmedOnly(e.target.checked)}
+            className="h-[18px] w-[18px] shrink-0 accent-apple-blue" />
+          {t('onboarding.lotw.confirmedOnly')}
+        </label>
+        <button type="submit" className="lotw-submit">
+          {t('onboarding.lotw.submit')} <ArrowRight size={17} aria-hidden />
+        </button>
+      </fieldset>
+    </form>
   );
 }
 
@@ -481,64 +455,11 @@ function AdifDrop({ onFile, busy }: { onFile: (f: File) => void; busy: boolean }
   );
 }
 
-export function ProgressPanel({
-  progress,
-  onCancel,
-  dismissed = false,
-  done = false,
-}: {
-  /** null = 本次任务结束；面板自己要负责收尾动画，不能由父组件直接卸载 */
-  progress: ParseProgress | null;
-  onCancel?: () => void;
-  /** 失败时立即让位给错误提示：最短停留只针对「成功收尾」，失败要马上说清楚 */
-  dismissed?: boolean;
-  /** 本次任务已成功结束（progress 可能已经清空） */
-  done?: boolean;
-}) {
-  // 收尾期间 progress 已经是 null，留一份最后的快照继续显示
+// A single signal display replaces the entire form for every import path.
+function ProgressPanel({ progress: view, onCancel }: { progress: ParseProgress; onCancel: () => void }) {
   const { t } = useI18n();
-  const lastRef = useRef<ParseProgress | null>(null);
-  if (progress) lastRef.current = progress;
-  const view = progress ?? lastRef.current;
-
-  const active = progress !== null && progress.phase !== 'done';
-  // 只在真的跑起来之后才画进度条：不到 300ms 就完成的任务给一个进度条再抽走，只会闪；
-  // 一旦出现至少停留 400ms，否则「闪一下」比没有更糟
-  const visible = useDelayedFlag(active, 300, 400);
-
-  // 成功那一帧和 setProgress(null) 通常在同一批更新里到达，来不及画。
-  // 面板既然已经出现过，就补 700ms 把「完成」说清楚；没出现过的快任务不补，
-  // 取消和失败（done=false）也不补 —— 它们的结局不该被画成成功。
-  const everShown = useRef(false);
-  const prevActive = useRef(active);
-  if (active && !prevActive.current) everShown.current = false; // 新任务重新计数
-  prevActive.current = active;
-  if (visible) everShown.current = true;
-  const [holding, setHolding] = useState(false);
-  useEffect(() => {
-    if (!done || !everShown.current) {
-      setHolding(false);
-      return;
-    }
-    setHolding(true);
-    const timer = window.setTimeout(() => setHolding(false), 700);
-    return () => window.clearTimeout(timer);
-  }, [done]);
-
-  const showed = visible || holding;
-
-  // 只算一次：hooks 不能放在提前返回之后
-  const pct = view
-    ? view.totalBytes
-      ? Math.min(100, (view.loadedBytes / view.totalBytes) * 100)
-      : view.phase === 'done'
-        ? 100
-        : null
-    : null;
-
-  const finishing = done && progress === null;
-  const phase: ParseProgress['phase'] = finishing ? 'done' : view?.phase ?? 'done';
-  const pctNow = finishing ? 100 : pct;
+  const { phase, totalBytes, loadedBytes } = view;
+  const pctNow = totalBytes > 0 && phase === 'reading' ? Math.min(100, loadedBytes / totalBytes * 100) : null;
 
   // 剩余时间：有总长且已经跑过 1s 才有意义地估，之前只写「估算中…」
   const eta = useMemo(() => {
@@ -554,11 +475,6 @@ export function ProgressPanel({
     return t('onboarding.progress.etaMin', { n: Math.ceil(left / 60_000) });
   }, [view, t]);
 
-  if (!view) return null;
-  // 失败时立刻让位给错误信息：留着上一帧「正在解析…」在错误下面转，比不显示更糟
-  if (dismissed) return null;
-  if (!showed) return null;
-
   // 阶段命名：整体比例不可知时，至少说清在做哪一步，而不是转一个没有尽头的圈
   const phaseLabel: Record<ParseProgress['phase'], string> = {
     reading: t('onboarding.progress.reading'),
@@ -568,69 +484,44 @@ export function ProgressPanel({
   };
 
   // 超过 10s 还没完：告诉人它比平时久，并给出能立刻走通的办法
-  const slow = phase !== 'done' && (view.elapsedMs ?? 0) > 10_000;
+  const slow = !view.demo && phase !== 'done' && (view.elapsedMs ?? 0) > 10_000;
   // 还没收到任何字节 = 仍卡在连接/等待阶段，此时报「0 条 0 B」和剩余时间都没有信息量
-  const waiting = view.loadedBytes === 0;
-
+  const waiting = loadedBytes === 0;
+  const seconds = Math.floor((view.elapsedMs ?? 0) / 1000);
+  const codes = [
+    ['CQ', '−·−·  −−·−', t('onboarding.signal.cq')],
+    ['73', '−−···  ···−−', t('onboarding.signal.73')],
+    ['QSL', '−−·−  ···  ·−··', t('onboarding.signal.qsl')],
+  ];
+  const [code, morse, meaning] = codes[Math.floor(seconds / (view.demo ? 3 : 6)) % codes.length];
   return (
-    <div
-      className="mt-5 space-y-2 rounded-panel bg-apple-bg p-4 dark:bg-white/[0.04]"
-      role="status"
-      aria-live="polite"
-      aria-busy={phase !== 'done'}
-    >
-      <div className="flex items-center justify-between gap-3 text-xs font-medium">
-        <span className="flex items-center gap-2">
-          {phase !== 'done' ? (
-            <Spinner size={13} className="text-apple-blue" />
-          ) : (
-            <Check size={13} className="text-emerald-500" />
-          )}
-          {/* 收尾时如果已经是「解析完成」，就别再改字；否则补一句完成 */}
-          <span>{finishing && view.message !== t('onboarding.progress.parsed') ? t('onboarding.progress.parsed') : view.message}</span>
-        </span>
-        <span className="font-mono text-apple-blue">{pctNow === null ? phaseLabel[phase] : `${Math.round(pctNow)}%`}</span>
+    <div className="py-4 text-center">
+      <div className="flex items-center justify-center gap-2 font-mono text-xs font-medium tracking-widest text-apple-blue">
+        <Radio size={16} aria-hidden /> {phaseLabel[phase]}
       </div>
-
-      <div
-        className="pill h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pctNow === null ? undefined : Math.round(pctNow)}
-        aria-valuetext={pctNow === null ? phaseLabel[phase] : `${Math.round(pctNow)}%`}
-      >
-        <div
-          className={[
-            'pill h-full rounded-full bg-apple-blue transition-all duration-300',
-            pctNow === null ? 'animate-pulse' : '',
-          ].join(' ')}
-          style={{ width: pctNow === null ? '100%' : `${pctNow}%` }}
-        />
+      <div className="rx-spectrum" aria-hidden="true">
+        {Array.from({ length: 49 }, (_, i) => {
+          const amplitude = Math.exp(-Math.pow((i - 24) / 13, 2));
+          return <i key={i} style={{ height: 5 + amplitude * (20 + 64 * Math.cos(i * 1.17) ** 2),
+            animationDelay: `${i * 42 - 2200}ms` }} />;
+        })}
       </div>
-
-      <div className="flex items-center justify-between gap-3 font-mono text-[11px] text-[#6E6E73] dark:text-[#98989D]">
-        <span className="min-w-0">
-          {waiting && phase !== 'done' ? (
-            // 连接阶段没有字节也没有条数：报「0 条 0 B」只会让人以为卡死了
-            t('onboarding.progress.waiting', { n: Math.round((view.elapsedMs ?? 0) / 1000) })
-          ) : (
-            <>
-              {/* 条数上面那行已经说过，这里只说体量与剩余时间，窄屏才不会折成两行 */}
-              {fmtBytes(view.loadedBytes)}
-              {view.totalBytes ? ` / ${fmtBytes(view.totalBytes)}` : ''}
-              {phase !== 'done' && (
- <span className="whitespace-nowrap"> {eta ?? t('onboarding.progress.estimating')}</span>
-              )}
-            </>
-          )}
-        </span>
-        {onCancel && phase !== 'done' && (
-          <button type="button" className="shrink-0 text-apple-blue underline" onClick={onCancel}>
-            {t('common.cancel')}
-          </button>
+      <h2 className="text-xl font-semibold tracking-tight" role="status">{view.message}</h2>
+      <div className="mt-2 text-sm tabular-nums text-[#606067] dark:text-[#afb2ba]">
+        {waiting ? t('onboarding.progress.waiting', { n: seconds }) : (
+          <>{fmtBytes(loadedBytes)}{totalBytes > 0 && ` / ${fmtBytes(totalBytes)}`}{eta && pctNow !== null && ` · ${eta}`}</>
         )}
       </div>
+      {pctNow !== null && <progress className="mt-4 h-1.5 w-full accent-apple-blue" aria-label={phaseLabel[phase]} max={100} value={pctNow} />}
+      <div className="my-6 rounded-panel bg-apple-bg px-3 py-4 dark:bg-white/[0.05]">
+        <div className="flex items-center justify-center gap-3 font-mono text-base font-semibold">
+          {code}<span className="whitespace-pre tracking-widest text-apple-blue" aria-hidden>{morse}</span>
+        </div>
+        <p className="mt-1 text-sm">{meaning}</p>
+      </div>
+      {phase !== 'done' && <button type="button" className="mb-3 min-h-11 rounded-full bg-apple-bg px-6 text-sm font-medium hover:text-apple-blue dark:bg-white/10" onClick={onCancel}>
+        {t('common.cancel')}
+      </button>}
 
       {slow && (
         <div className="flex items-start gap-2 border-t border-black/[0.06] pt-2 text-[11px] leading-relaxed text-[#6E6E73] dark:border-white/10 dark:text-[#98989D]">
