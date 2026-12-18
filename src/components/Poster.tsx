@@ -468,13 +468,13 @@ export const Poster = forwardRef<
           {/* ODX + 足迹 */}
           <div className="col-span-3 flex min-h-0 flex-col gap-2">
             <Tile className="flex min-h-0 flex-1 flex-col justify-center">
-              <div className={label}>{tr('poster.odx.title')}</div>
+              <div className={label}>{tr('poster.odx.title')}{stats.odx && ` · ${tr('odx.' + stats.odx.kind)}`}</div>
               {stats.odx ? (
                 <>
                   <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
                     <span className="truncate font-mono text-[16px] font-bold leading-tight tracking-tight">{stats.odx.call}</span>
                     <span className="tnum shrink-0 text-[15px] font-bold leading-tight tracking-tight text-[#0A84FF]">
-                      {fmtKm(stats.odx.distanceKm)}
+                      {stats.odx.inferredHome && '≈'}{fmtKm(stats.odx.distanceKm)}
                     </span>
                   </div>
                   <div className="mt-1 truncate font-mono text-[10px] leading-tight opacity-60">

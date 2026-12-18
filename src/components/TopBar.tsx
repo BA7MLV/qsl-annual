@@ -73,9 +73,9 @@ export function TopBar({ onTrust }: { onTrust: () => void }) {
           ...(view !== 'onboarding'
             ? [
                 {
-                  id: 'onboarding',
-                  label: t('topbar.onboarding'),
-                  hint: t('topbar.onboarding.hint'),
+                  id: 'home',
+                  label: t('topbar.home'),
+                  hint: t('topbar.home.hint'),
                   icon: <BookOpen size={15} />,
                   onSelect: () => setView('onboarding'),
                 },

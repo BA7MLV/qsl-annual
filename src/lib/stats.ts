@@ -54,6 +54,7 @@ interface YearBucket {
   /** 尚未确定本方网格时的延迟候选（受上限约束），finalize 后补算 */
   deferred: OdxCandidate[];
   odx: OdxRecord | null;
+  odxByKind: YearStats['odxByKind'];
   odxList: OdxRecord[];
   routeSample: Map<string, string>;
   minDate: string;
@@ -62,6 +63,8 @@ interface YearBucket {
 }
 
 interface OdxCandidate {
+  kind: OdxRecord['kind'];
+  satName?: string;
   call: string;
   grid: string;
   band: string;
@@ -179,9 +182,11 @@ export class StatsEngine {
     const dow = instant.getUTCDay();
     if (dow === 0 || dow === 6) b.weekend++;
 
-    if (rec.propMode === 'EME') {
+    const kind = rec.propMode === 'EME' ? 'eme'
+      : rec.propMode === 'SAT' || rec.satName ? 'satellite' : 'ground';
+    if (kind === 'eme') {
       b.emeCount++;
-    } else if (rec.propMode === 'SAT' || rec.satName) {
+    } else if (kind === 'satellite') {
       b.satellites.count++;
       if (rec.satName) {
         const name = ISS_NAMES.has(rec.satName) ? 'ISS' : rec.satName;
@@ -212,49 +217,38 @@ export class StatsEngine {
       }
     }
 
-    const terrestrial = !rec.satName && rec.propMode !== 'SAT' && rec.propMode !== 'EME';
-    if (terrestrial && grids.length) {
-      // Use one representative grid pair per contact for approximate distances.
-      rec = { ...rec, grid: grids[0], myGrid: homes[0] };
-      const myGrid = rec.myGrid || b.fallbackGrid;
-      if (myGrid) {
-        this.considerOdx(b, grids[0], myGrid, rec);
-      } else if (b.deferred.length < MAX_DEFERRED) {
-        // 本方网格在文件前部没出现时先缓存，finalize 时再算
-        b.deferred.push({
-          call: rec.call,
-          grid: grids[0],
-          band: rec.band,
-          mode: rec.mode,
-          date: rec.date,
-          country: rec.country,
-        });
-      }
+    // Compare the two station locations for every propagation type. A multi-grid
+    // contact contributes one representative pair, never multiple ranked QSOs.
+    if (grids.length) {
+      const candidate: OdxCandidate = {
+        kind, grid: grids[0], call: rec.call, band: rec.band, mode: rec.mode,
+        date: rec.date, country: rec.country,
+        satName: kind === 'satellite' ? rec.satName : undefined,
+      };
+      if (homes.length) this.considerOdx(b, candidate, homes[0], false);
+      else if (b.deferred.length < MAX_DEFERRED) b.deferred.push(candidate);
     }
 
     if (!b.minDate || rec.date < b.minDate) b.minDate = rec.date;
     if (!b.maxDate || rec.date > b.maxDate) b.maxDate = rec.date;
   }
 
-  private considerOdx(b: YearBucket, grid: string, myGrid: string, rec: QsoRecord): void {
-    const km = gridDistanceKm(myGrid, grid);
+  private considerOdx(b: YearBucket, rec: OdxCandidate, myGrid: string, inferredHome: boolean): void {
+    const km = gridDistanceKm(myGrid, rec.grid);
     if (km === null) return;
-    const odx: OdxRecord = {
-      call: rec.call,
-      distanceKm: Math.round(km),
-      grid,
-      myGrid,
-      band: rec.band,
-      mode: rec.mode,
-      date: rec.date,
-      country: rec.country,
-    };
+    const odx: OdxRecord = { ...rec, myGrid, inferredHome, distanceKm: Math.round(km) };
+    const best = b.odxByKind[rec.kind];
+    if (!best || odx.distanceKm > best.distanceKm) b.odxByKind[rec.kind] = odx;
     if (!b.odx || odx.distanceKm > b.odx.distanceKm) b.odx = odx;
-    // 最远榜通常集中在少数网格，另取分散的实际线路供地球展示。
-    if (rec.myGrid && km >= 1000 && km <= 13890 && b.routeSample.size < 48) {
-      b.routeSample.set(grid, myGrid);
+
+    // Only observed pairs are sampled for the background arcs.
+    if (!inferredHome && km >= 1000 && km <= 13890 && b.routeSample.size < 48) {
+      b.routeSample.set(rec.grid, myGrid);
     }
-    if (b.odxList.length < 5000) b.odxList.push(odx);
+    const index = b.odxList.findIndex(item => item.distanceKm < odx.distanceKm);
+    if (index >= 0) b.odxList.splice(index, 0, odx);
+    else if (b.odxList.length < 12) b.odxList.push(odx);
+    if (b.odxList.length > 12) b.odxList.pop();
   }
 
   private bucket(year: number): YearBucket {
@@ -288,6 +282,7 @@ export class StatsEngine {
         fallbackGrid: '',
         deferred: [],
         odx: null,
+        odxByKind: {},
         odxList: [],
         routeSample: new Map(),
         minDate: '',
@@ -313,12 +308,7 @@ export class StatsEngine {
       b.fallbackGrid = best;
       if (best && b.deferred.length) {
         for (const c of b.deferred) {
-          this.considerOdx(
-            b,
-            c.grid,
-            best,
-            { call: c.call, date: c.date, timeOn: '000000', band: c.band, mode: c.mode, country: c.country, modeGroup: 'OTHER' },
-          );
+          this.considerOdx(b, c, best, true);
         }
         b.deferred = [];
       }
@@ -396,7 +386,7 @@ export class StatsEngine {
       .sort((x, y) => y.count - x.count)
       .slice(0, 8);
 
-    const odxList = [...b.odxList].sort((x, y) => y.distanceKm - x.distanceKm).slice(0, 12);
+    const odxList = b.odxList.slice();
     const satellitesByName = [...b.satellites.byName]
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'en'));
@@ -419,6 +409,7 @@ export class StatsEngine {
       modes,
       modeGroups: b.groups,
       odx: b.odx,
+      odxByKind: b.odxByKind,
       odxList,
       routeSample: Array.from(b.routeSample, ([grid, myGrid]) => ({ grid, myGrid })),
       buddy,

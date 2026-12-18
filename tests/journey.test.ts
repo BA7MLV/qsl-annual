@@ -88,6 +88,6 @@ describe('ADIF 记录驱动太空章节', () => {
     expect(stats.satellites.count).toBe(sat);
     expect(stats.emeCount).toBe(eme);
     expect(spaceSteps(stats).last + 1).toBe(count);
-    expect(stats.routeSample).toEqual(modes ? [] : [{ myGrid: 'OM89', grid: 'FN31' }]);
+    expect(stats.routeSample).toEqual([{ myGrid: 'OM89', grid: 'FN31' }]);
   });
 });

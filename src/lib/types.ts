@@ -47,7 +47,12 @@ export interface ModeStat {
   group: ModeGroup;
 }
 
+export type OdxKind = 'ground' | 'satellite' | 'eme';
+
 export interface OdxRecord {
+  kind: OdxKind;
+  inferredHome: boolean;
+  satName?: string;
   call: string;
   distanceKm: number;
   grid: string;
@@ -77,6 +82,7 @@ export interface YearStats {
   modes: ModeStat[];
   modeGroups: Record<ModeGroup, number>;
   odx: OdxRecord | null;
+  odxByKind: Partial<Record<OdxKind, OdxRecord>>;
   odxList: OdxRecord[];
   /** 供滚动地球使用的网格对，不含呼号、日期等原始记录信息。 */
   routeSample?: { myGrid: string; grid: string }[];

@@ -112,6 +112,8 @@ If LoTW fetching fails, export `lotwreport.adi` from LoTW and import it locally;
 ## Before importing
 
 - **Want a map and distance statistics?** Include the other station's `GRIDSQUARE` and your `MY_GRIDSQUARE` in the export. Without usable grid locators, the map or ODX may be incomplete.
+
+Annual ODX uses the great-circle distance between station grid centers. Ground, satellite and EME contacts also have separate maxima. Relay and reflection paths are excluded. If a single grid is missing, the first valid VUCC grid is used. Up to 20,000 contacts per year with a missing home grid can be estimated using the most frequent home grid for that year.
 - **Want satellite rankings?** Include `SAT_NAME`. Contacts marked `PROP_MODE=SAT` without a name count toward the satellite total but not the rankings.
 - **Worked the moon or a satellite?** When such records exist, the onboarding card and the report show a **电波抵达太空** (signals reached space) section that distinguishes moonbounce (`PROP_MODE=EME`), the ISS, and other satellites.
 - **How do I know the download is complete?** The app checks the markers ARRL provides: the file must end with `<APP_LoTW_EOF>`, and the record count must match the `APP_LoTW_NUMREC` declared in the header (the same checks DecoDXLog and Aurora use), along with `Content-Length` when present. An incomplete download is retried once; if it still fails, the app reports it clearly instead of building a report from half a log.

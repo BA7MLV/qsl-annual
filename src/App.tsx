@@ -128,6 +128,8 @@ function Shell() {
       <TrustModal
         open={trustOpen}
         onClose={closeTrust}
+        buildId={__BUILD_ID__}
+        buildRunUrl={__BUILD_RUN_URL__}
         buildCommit={__BUILD_COMMIT__}
         appVersion={__APP_VERSION__}
       />

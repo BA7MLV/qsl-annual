@@ -10,12 +10,16 @@ import { useI18n, localeOf } from '../i18n';
 export function TrustModal({
   open,
   onClose,
+  buildId,
+  buildRunUrl,
   buildCommit,
   appVersion,
 }: {
   open: boolean;
   onClose: () => void;
-  buildCommit: string;
+  buildId: string | null;
+  buildRunUrl: string | null;
+  buildCommit: string | null;
   appVersion: string;
 }) {
   const { result, toast } = useApp();
@@ -69,8 +73,6 @@ export function TrustModal({
     }
   };
 
-  const shortCommit = buildCommit && buildCommit !== 'local' ? buildCommit.slice(0, 7) : 'local-dev';
-
   const detail = (
     <ul className="space-y-3 text-xs leading-relaxed text-[#6E6E73] dark:text-[#98989D]">
       <li className="inset-panel p-3">
@@ -78,9 +80,26 @@ export function TrustModal({
         {t('chrome.trust.build.pre')}{' '}
         <span className="font-mono">actions/attest-build-provenance</span>{' '}
         {t('chrome.trust.build.post')}
-        <div className="mt-2 font-mono text-[11px] opacity-80">
-          {t('chrome.trust.build.commit', { commit: shortCommit, version: appVersion })}
-        </div>
+        <dl className="mt-2 space-y-1 text-[11px]">
+          <div>
+            <dt className="inline">{t('chrome.trust.build.id')}</dt>{' '}
+            <dd className="inline font-mono">
+              {buildId && buildRunUrl ? (
+                <a href={buildRunUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                  {buildId}
+                </a>
+              ) : buildId ?? t('chrome.trust.build.local')}
+            </dd>
+          </div>
+          <div>
+            <dt className="inline">{t('chrome.trust.build.commit')}</dt>{' '}
+            <dd className="inline break-all font-mono">{buildCommit ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="inline">{t('chrome.trust.build.version')}</dt>{' '}
+            <dd className="inline font-mono">v{appVersion}</dd>
+          </div>
+        </dl>
       </li>
 
       <li className="inset-panel p-3">

@@ -102,6 +102,7 @@ export function Summary() {
     </div>
   );
   const wac = wacCount(stats.continents);
+  const otherDistances = Object.values(stats.odxByKind).filter(row => row.kind !== stats.odx?.kind);
   const confirmedDxcc = stats.dxccConfirmed;
   const modeGroups = [
     { label: t('summary.modeGroup.DATA'), value: stats.modeGroups.DATA, color: 'bg-apple-blue' },
@@ -253,12 +254,27 @@ export function Summary() {
           {stats.odx ? (
             <>
               <div className="my-4">
-                <div className="inline-block font-mono text-3xl font-bold tracking-tight">{stats.odx.call}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="break-all font-mono text-3xl font-bold tracking-tight">{stats.odx.call}</span>
+                  <span className="rounded-full bg-white/20 px-2 py-1 text-xs">
+                    {t(`odx.${stats.odx.kind}`)} {stats.odx.satName}
+                  </span>
+                </div>
                 <div className="tnum mt-1 text-2xl font-semibold text-white/95">{fmtKm(stats.odx.distanceKm)}</div>
+                <p className="mt-1 text-xs leading-relaxed text-white/90">
+                  {t('odx.note')} {stats.odx.inferredHome && t('odx.estimated')}
+                </p>
               </div>
+              {otherDistances.map(row => (
+                <div key={row.kind} className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+                  <span>{t(`odx.${row.kind}`)} · {row.call} {row.satName}</span>
+                  <span className="tnum font-semibold">{fmtKm(row.distanceKm)}</span>
+                  {row.inferredHome && <span>{t('odx.estimated')}</span>}
+                </div>
+              ))}
               <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs text-white/85">
                 <span>
-                  {stats.odx.band} {stats.odx.mode} ({stats.odx.grid})
+                  {stats.odx.band} {stats.odx.mode} · {stats.odx.myGrid} → {stats.odx.grid}
                 </span>
                 <span>{fmtDateShort(stats.odx.date)}</span>
               </div>

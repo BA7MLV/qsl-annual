@@ -189,7 +189,8 @@ export function FlightStage({ stats, badges, plain = false, lang: forcedLang, ro
     odx ? {
       id: 'odx', label: tr('journey.chapter.odx.label'), title: tr('journey.chapter.odx.title'), value: fmtNumber(odx.distanceKm), unit: tr('journey.chapter.odx.unit'),
       text: <>{tr('journey.chapter.odx.text', { date: dateCn(odx.date, lang), band: odx.band, mode: odx.mode, call: odx.call })}</>,
-      detail: <>{odx.myGrid}　→　{odx.grid}</>,
+      detail: <>{tr(`odx.${odx.kind}`)} {odx.satName} · {tr('odx.surface')} · {odx.myGrid} → {odx.grid}
+        {odx.inferredHome && ` · ${tr('odx.estimated')}`}</>,
     } : {
       id: 'qsl', label: tr('journey.chapter.qsl.label'), title: tr('journey.chapter.qsl.title'), value: fmtNumber(stats.qslTotal), unit: tr('journey.chapter.qsl.unit'),
       text: <>{tr('journey.chapter.qsl.text', { rate: stats.qslRate.toFixed(1) })}</>,

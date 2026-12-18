@@ -297,8 +297,11 @@ describe('详细报表与通联日期', () => {
     ).years;
     expect(y.grids.count).toBe(4);
     expect(y.qsoTotal).toBe(3);
-    expect(y.odxList).toHaveLength(1);
-    expect(y.odx).toMatchObject({ grid: 'PM95', myGrid: 'OM89' });
+    expect(y.odxList).toHaveLength(3);
+    expect(y.odx).toMatchObject({ kind: 'eme', grid: 'GG66' });
+    expect(y.odxByKind.satellite).toMatchObject({ grid: 'FN31', satName: 'TEST' });
+    expect(y.odxByKind.eme).toEqual(y.odx);
+    expect(y.odxByKind.ground).toMatchObject({ grid: 'PM95', myGrid: 'OM89' });
   });
   it('不把缺失时间算成午夜，拒绝不合法的日期和时间', () => {
     expect(toQsoRecord({ call: 'K1TEST', date: '20260229' })).toBeNull();
@@ -317,5 +320,34 @@ describe('大洲归属', () => {
     const [y] = build(rec({ ...base, CONT: 'eu', DXCC: 318 }), rec({ ...base, MY_DXCC: 291, CONT: 'XX', DXCC: 999 })).years;
     expect(y.continents).toEqual(['EU']);
     expect(build(rec(base)).years[0].continents).toEqual([]);
+  });
+});
+
+describe('年度地表距离与分类最远通联', () => {
+  const base = { CALL: 'N0TEST', QSO_DATE: '20260201', MY_GRIDSQUARE: 'OM89', GRIDSQUARE: 'PM95' };
+  it('卫星记录有网格而地面记录缺少网格时保留卫星距离，不产生空分类', () => {
+    const [y] = build(rec({ ...base, PROP_MODE: 'SAT' }), rec({ ...base, GRIDSQUARE: '' })).years;
+    expect(y.odx?.kind).toBe('satellite');
+    expect(y.odx?.distanceKm).toBeGreaterThan(1000);
+    expect(y.odxByKind).toEqual({ satellite: y.odx });
+  });
+  it('延迟补算保留卫星名称，月反优先于错误的卫星名称', () => {
+    const [y] = build(rec({ ...base, MY_GRIDSQUARE: '', SAT_NAME: 'RS-44' }),
+      rec({ ...base, PROP_MODE: 'EME', SAT_NAME: 'TEST', GRIDSQUARE: 'FN31' })).years;
+    expect(y.odxByKind.satellite).toMatchObject({ satName: 'RS-44', inferredHome: true });
+    expect(y.odxByKind.eme).toMatchObject({ kind: 'eme', inferredHome: false });
+    expect(y.odxByKind.eme?.satName).toBeUndefined();
+  });
+  it('网格缺失时不编造距离', () => {
+    const [y] = build(rec({ ...base, MY_GRIDSQUARE: '', PROP_MODE: 'EME' })).years;
+    expect(y.odx).toBeNull();
+    expect(y.odxByKind).toEqual({});
+  });
+  it('超过五千条后的最远通联仍进入榜首', () => {
+    const [y] = build(rec(base).repeat(5001),rec({ ...base, GRIDSQUARE: 'GG66', SAT_NAME: 'TEST' })).years;
+    expect(y.odxList).toHaveLength(12);
+    expect(y.odxList[0]).toEqual(y.odx);
+    expect(y.odx?.kind).toBe('satellite');
+    expect(y.odxByKind.ground?.grid).toBe('PM95');
   });
 });
