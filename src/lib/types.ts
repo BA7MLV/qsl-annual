@@ -48,6 +48,20 @@ export interface ModeStat {
   group: ModeGroup;
 }
 
+/** ADIF PROP_MODE 里值得单独讲一句的传播方式（卫星与 EME 除外） */
+export type PropCode = 'AS' | 'AUR' | 'AUE' | 'BS' | 'ECH' | 'FAI' | 'INTERNET' | 'ION' | 'IRL' | 'MS' | 'RS' | 'RPT' | 'TEP' | 'TR';
+
+export interface PropStat {
+  code: PropCode;
+  count: number;
+  /** 当年第一次用这种方式通联的日期（YYYYMMDD） */
+  firstDate: string;
+  /** 当年第一次用这种方式通联的对方呼号 */
+  firstCall: string;
+  /** 同一次通联的双方网格，不能用年度常用网格代替。 */
+  route?: { myGrid: string; grid: string };
+}
+
 export type OdxKind = 'ground' | 'satellite' | 'eme';
 
 export interface OdxRecord {
@@ -85,6 +99,8 @@ export interface YearStats {
   odx: OdxRecord | null;
   odxByKind: Partial<Record<OdxKind, OdxRecord>>;
   odxList: OdxRecord[];
+  /** 每条有双方网格的通联只计一次，方位从真北起顺时针分成 16 区。 */
+  travel?: { km: number; count: number; bearings: number[] };
   /** 供滚动地球使用的网格对，不含呼号、日期等原始记录信息。 */
   routeSample?: { myGrid: string; grid: string }[];
   buddy: { call: string; count: number; days: number } | null;
@@ -94,6 +110,12 @@ export interface YearStats {
   weekendShare: number;
   /** 月球反射通联次数；旧缓存不含该字段。 */
   emeCount?: number;
+  /**
+   * 特殊传播方式（PROP_MODE）一览，按次数降序。卫星与月球反射另有两个字段，
+   * 这里收的是其余方式：流星余迹、飞机散射、极光、EchoLink、互联网辅助……
+   * 旧缓存不含该字段。
+   */
+  props?: PropStat[];
   satellites: {
     count: number;
     names: string[];

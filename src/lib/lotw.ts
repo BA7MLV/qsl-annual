@@ -40,9 +40,13 @@ export function lotwEndpoint(): string {
 }
 
 // Convert local midnight once, including the offset on the selected date.
-// Use extra so already-deployed proxies forward the same query without upload filters.
-export function reportOptions(since?: string) {
-  const detail = { qso_qsldetail: 'yes', qso_mydetail: 'yes' };
+// Use extra so already-deployed proxies also override the default LoTW receipt window.
+export function reportOptions(since?: string, confirmedOnly = false) {
+  // LoTW otherwise silently limits results to recently received QSOs or QSLs.
+  const detail = {
+    qso_qsldetail: 'yes', qso_mydetail: 'yes',
+    [confirmedOnly ? 'qso_qslsince' : 'qso_qsorxsince']: '1900-01-01',
+  };
   if (!since) return detail;
   const utc = new Date(since + 'T00:00:00').toISOString();
   return { ...detail, qso_startdate: utc.slice(0, 10), qso_starttime: utc.slice(11, 19) };
@@ -64,7 +68,7 @@ export async function fetchLotwAdif(
     body: JSON.stringify({
       login: cred.login.trim().toUpperCase(),
       password: cred.password,
-      extra: reportOptions(cred.since),
+      extra: reportOptions(cred.since, cred.confirmedOnly),
       confirmedOnly: cred.confirmedOnly,
     }),
     signal,

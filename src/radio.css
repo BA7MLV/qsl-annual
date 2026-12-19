@@ -76,7 +76,9 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  overflow: hidden;
+  /* clip 而不是 hidden：hidden 仍是一个可被程序滚动的容器。旋转的卫星轨道会伸出视口，
+     点击导航点后浏览器为了让获得焦点的按钮可见，会把整个舞台横向滚偏。 */
+  overflow: clip;
   background: radial-gradient(ellipse at 76% 50%, var(--tint), transparent 50%), var(--surface);
 }
 .flight-stage header, .flight-stage nav, #skip-story, .flight-next, .flight-finish {
@@ -133,7 +135,8 @@
 }
 .flight-visual { pointer-events: none; }
 .flight-earth, .flight-fallback {
-  transform: translate(calc(-22% * var(--moon, 0)), calc(19% * var(--moon, 0)));
+  /* 传播示意图的两个端点落在球面上缘。 */
+  transform: translate(calc(-22% * var(--moon, 0)), calc(19% * var(--moon, 0) + 13% * var(--unusual, 0)));
 }
 .lunar-path {
   position: absolute;
@@ -181,6 +184,12 @@
 .flight-metric span { font-size: clamp(18px, 1.8vw, 32px); color: var(--ink); margin-left: 12px; white-space: nowrap; }
 .flight-chapter p { max-width: 24em; line-height: 1.8; font-size: clamp(15px, 1.2vw, 21px); color: var(--muted); }
 .flight-detail { display: inline-block; margin-top: 18px; font-size: 14px; color: var(--accent); }
+/* 方式名单：每个名字不拆行，分隔符跟随前一项，避免分隔符落到行首 */
+.flight-bearing { margin-top: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.flight-prop-list { display: flex; flex-wrap: wrap; column-gap: .35em; row-gap: 0; }
+.flight-prop-list > span { white-space: nowrap; }
+.flight-prop-first { margin-top: 9px; line-height: 1.55; }
+.flight-prop-first:first-child { margin-top: 2px; }
 .flight-finish { margin-top: 26px; padding: 14px 24px; border-radius: var(--r-pill); corner-shape: round; gap: 20px; color: white; background: #0071e3; font-size: 15px; font-weight: 600; }
 .flight-finish:hover { background: #0077ed; }
 .flight-stage nav { flex-direction: column; gap: 0; padding-bottom: max(3vh, env(safe-area-inset-bottom)); }
@@ -226,8 +235,29 @@
 .plain-space { position: relative; width: 160px; height: 140px; margin: 0 auto 24px; }
 .plain-space .flight-satellite { width: 100%; top: 50%; }
 .plain-space .flight-moon { width: 80%; left: 10%; top: 0; opacity: 1; transform: none; }
+/* 特殊传播章节：地球下移，插图沿球面上缘展开。
+   每种方式一张图，叠在同一个槽位里。动作由滚动驱动（见 SpaceArt 里的 MOTION）：
+   --in 是这一种被「画」出来的进度，--out 是它退场的进度，两者都由 useFlight 逐帧写入。
+   固定两端电台，信号沿路径移动 */
+.flight-prop-slot {
+  position: absolute;
+  width: 60%;
+  top: 12.3%;
+  left: 20%;
+  pointer-events: none;
+  opacity: var(--show, 0);
+  visibility: var(--live, hidden);
+}
+.flight-prop { position: relative; width: 100%; color: var(--accent); }
+.flight-prop svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plain-space .flight-prop { margin: 0 auto 24px; }
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .flight-prop-list { justify-content: center; }
+}
 .globe-unavailable { position: absolute; bottom: 12%; width: 100%; text-align: center; color: var(--muted); font-size: 12px; }
-.flight-chapter[aria-hidden=true] { visibility: hidden; }
+/* 交互模式由 useFlight 控制可见性，静态模式显示所有章节。 */
+.flight.plain .flight-chapter[aria-hidden=true] { visibility: hidden; }
+.flight:not(.plain) .flight-chapter { visibility: var(--seen, visible); }
 @media (max-width: 350px) {
   .flight-stage header { gap: 8px; padding-right: 56px; padding-left: 12px; }
   .flight-stage .station-mark { font-size: 10px; }
@@ -362,4 +392,13 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .summary-halo { display: none; }
+}
+
+.flight-static-rose { width: 100%; }
+.plain .flight-static-rose { max-width: 280px; margin: 0 auto 18px; }
+.flight-chapter[data-chapter="mileage"] .flight-metric { white-space: nowrap; }
+.flight-chapter[data-chapter="mileage"] .flight-value { font-size: min(5.3vw, 10svh, 88px); }
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .flight-chapter[data-chapter="mileage"] .flight-value { font-size: min(11vw, 7svh); }
+  .flight-links button { width: min(26px, 7.7vw); }
 }

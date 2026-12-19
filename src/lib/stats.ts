@@ -3,15 +3,27 @@ import { localCalendar } from './localTime';
  * 年度统计聚合器：单 pass 收集，按年分组，最后一次性产出 YearStats。
  * 称号引擎与 UI 只读产出结果，不再二次扫描原始记录。
  */
-import type { BandStat, ModeGroup, ModeStat, OdxRecord, QsoRecord, YearStats } from './types';
+import type { BandStat, ModeGroup, ModeStat, OdxRecord, PropCode, PropStat, QsoRecord, YearStats } from './types';
 import { resolveContinent } from './continents';
 import { canonicalMode } from './adif';
-import { gridDistanceKm, gridToLatLon } from './maidenhead';
+import { EARTH_RADIUS_KM, bearingDeg, haversineKm, gridToLatLon } from './maidenhead';
 import { t, type Lang } from '../i18n';
 
 const CONTINENT_CODES = ['AF', 'AS', 'EU', 'NA', 'SA', 'OC', 'AN'] as const;
 
 const ISS_NAMES = new Set(['ISS', 'ARISS', 'INTERNATIONAL SPACE STATION']);
+
+/**
+ * ADIF 传播方式里值得在回顾中单独讲一句的代码（卫星与月面反射另有章节），
+ * 按罕见程度排列。偶发 E 层、F2 层反射、地波、视距属于常规方式，不进这张表。
+ */
+const PROP_CODES: readonly PropCode[] = [
+  'MS', 'AS', 'ION', 'RS', 'AUR', 'AUE', 'ECH', 'IRL', 'INTERNET', 'BS', 'FAI', 'TEP', 'TR', 'RPT',
+];
+const PROP_CODE_SET = new Set<string>(PROP_CODES);
+export function isPropCode(value: string): value is PropCode {
+  return PROP_CODE_SET.has(value);
+}
 
 /** 大洲名称（按语言取字典）；没有收录的代码原样返回 */
 export function continentName(code: string, lang: Lang = 'zh'): string {
@@ -43,6 +55,8 @@ interface YearBucket {
   morning: number;
   weekend: number;
   emeCount: number;
+  /** PROP_MODE → 次数 / 首次日期 / 首次对方呼号；不含 SAT 与 EME */
+  props: Map<PropCode, Omit<PropStat, "code"> & { firstAt: string }>;
   satellites: { count: number; byName: Map<string, number> };
   grids: Set<string>;
   /** 网格 → 出现次数：地图上的点按通联次数分大小 */
@@ -57,6 +71,7 @@ interface YearBucket {
   odx: OdxRecord | null;
   odxByKind: YearStats['odxByKind'];
   odxList: OdxRecord[];
+  travel: NonNullable<YearStats["travel"]>;
   routeSample: Map<string, string>;
   minDate: string;
   maxDate: string;
@@ -176,6 +191,9 @@ export class StatsEngine {
     const dow = local.weekday;
     if (dow === 0 || dow === 6) b.weekend++;
 
+    // A VUCC boundary contact can cover multiple squares but is still one QSO.
+    const grids = rec.grid && gridToLatLon(rec.grid) ? [rec.grid] : rec.vuccGrids ?? [];
+    const homes = rec.myGrid && gridToLatLon(rec.myGrid) ? [rec.myGrid] : rec.myVuccGrids ?? [];
     const kind = rec.propMode === 'EME' ? 'eme'
       : rec.propMode === 'SAT' || rec.satName ? 'satellite' : 'ground';
     if (kind === 'eme') {
@@ -187,10 +205,17 @@ export class StatsEngine {
         const counts = b.satellites.byName;
         counts.set(name, (counts.get(name) ?? 0) + 1);
       }
+    } else if (rec.propMode && isPropCode(rec.propMode)) {
+      const prop = b.props.get(rec.propMode);
+      const firstAt = utcDate + rec.timeOn;
+      if (!prop || rec.date < prop.firstDate || (rec.date === prop.firstDate && firstAt < prop.firstAt)) {
+        const route = homes.length === 1 && grids.length === 1 ? { myGrid: homes[0], grid: grids[0] } : undefined;
+        b.props.set(rec.propMode, {
+          count: (prop?.count ?? 0) + 1, firstDate: rec.date, firstCall: rec.call, firstAt,
+          ...(route && { route }),
+        });
+      } else prop.count++;
     }
-    // A VUCC boundary contact can cover multiple squares but is still one QSO.
-    const grids = rec.grid && gridToLatLon(rec.grid) ? [rec.grid] : rec.vuccGrids ?? [];
-    const homes = rec.myGrid && gridToLatLon(rec.myGrid) ? [rec.myGrid] : rec.myVuccGrids ?? [];
     for (const grid of grids) {
       b.grids.add(grid);
       b.gridCounts.set(grid, (b.gridCounts.get(grid) ?? 0) + 1);
@@ -234,8 +259,17 @@ export class StatsEngine {
   }
 
   private considerOdx(b: YearBucket, rec: OdxCandidate, myGrid: string, inferredHome: boolean): void {
-    const km = gridDistanceKm(myGrid, rec.grid);
-    if (km === null) return;
+    const from = gridToLatLon(myGrid), to = gridToLatLon(rec.grid);
+    if (!from || !to) return;
+    const km = haversineKm(from, to);
+    if (!inferredHome) {
+      b.travel.km += km;
+      b.travel.count++;
+      // 重合点与对跖点没有唯一的初始方位。
+      if (km > .001 && km < Math.PI * EARTH_RADIUS_KM - .001) {
+        b.travel.bearings[Math.round(bearingDeg(from, to) / 22.5) % 16]++;
+      }
+    }
     const odx: OdxRecord = { ...rec, myGrid, inferredHome, distanceKm: Math.round(km) };
     const best = b.odxByKind[rec.kind];
     if (!best || odx.distanceKm > best.distanceKm) b.odxByKind[rec.kind] = odx;
@@ -272,6 +306,7 @@ export class StatsEngine {
         morning: 0,
         weekend: 0,
         emeCount: 0,
+        props: new Map(),
         satellites: { count: 0, byName: new Map() },
         grids: new Set(),
         gridCounts: new Map(),
@@ -284,6 +319,7 @@ export class StatsEngine {
         odx: null,
         odxByKind: {},
         odxList: [],
+        travel: { km: 0, count: 0, bearings: Array(16).fill(0) },
         routeSample: new Map(),
         minDate: '',
         maxDate: '',
@@ -411,6 +447,7 @@ export class StatsEngine {
       odx: b.odx,
       odxByKind: b.odxByKind,
       odxList,
+      travel: { ...b.travel, bearings: [...b.travel.bearings] },
       routeSample: Array.from(b.routeSample, ([grid, myGrid]) => ({ grid, myGrid })),
       buddy,
       fastQsl: b.fastQsl,
@@ -423,6 +460,9 @@ export class StatsEngine {
       morning: { count: b.morning, share: (b.morning / hourTotal) * 100 },
       weekendShare: (b.weekend / b.qso) * 100,
       emeCount: b.emeCount,
+      props: [...b.props]
+        .map(([code, { firstAt, ...v }]) => ({ code, ...v }))
+        .sort((x, y) => y.count - x.count || PROP_CODES.indexOf(x.code) - PROP_CODES.indexOf(y.code)),
       satellites: {
         count: b.satellites.count,
         names: [...b.satellites.byName.keys()].sort(),

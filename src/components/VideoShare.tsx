@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Film, Music2, Share2, X } from 'lucide-react';
 import type { BadgeSet, YearStats } from '../lib/types';
-import { duration, stationName } from '../lib/reel/story';
+import { reelDuration, stationName } from '../lib/reel/story';
+import { spaceSteps } from '../lib/journey';
 import { createRenderer } from '../lib/reel/render';
 import { record } from '../lib/reel/record';
 import { Button } from './Button';
@@ -23,6 +24,8 @@ export default function VideoShare({ stats, badges, close }: Props) {
   const [error, setError] = useState('');
   const busy = percent !== null;
   const station = stationName(stats);
+  // 成片时长随停留点数量伸缩：每多一种特殊传播就多一个时间片
+  const duration = reelDuration(spaceSteps(stats).last);
   useEffect(() => {
     const panel = dialog.current!;
     panel.showModal();
@@ -70,6 +73,7 @@ export default function VideoShare({ stats, badges, close }: Props) {
         controller.signal,
         setPercent,
         lang,
+        duration,
       );
       if (!controller.signal.aborted) setResult({ file, url: URL.createObjectURL(file) });
     } catch (e) {

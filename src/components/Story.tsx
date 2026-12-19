@@ -70,11 +70,19 @@ export function buildHighlights(stats: YearStats, confirmedDxcc: number, lang: L
       tint: 'bg-blue-500/10 text-apple-blue',
       sky: 'dusk',
     },
-    {
+    stats.dxccCount > 0 ? {
       id: 'dxcc',
       label: tt('story.fact.dxcc'),
       value: fmtNumber(confirmedDxcc),
       sub: tt('story.fact.dxcc.sub', { n: stats.dxccCount }),
+      icon: <TrendingUp size={16} />,
+      tint: 'bg-blue-500/10 text-apple-blue',
+      sky: 'night',
+    } : {
+      id: 'bands',
+      label: tt('story.card.bands.title'),
+      value: stats.bands[0]?.band ?? '—',
+      sub: tt('story.card.bands.line', { n: stats.bands.length }),
       icon: <TrendingUp size={16} />,
       tint: 'bg-blue-500/10 text-apple-blue',
       sky: 'night',
@@ -85,7 +93,7 @@ export function buildHighlights(stats: YearStats, confirmedDxcc: number, lang: L
 export function buildCovers(stats: YearStats, badges: BadgeSet, lang: Lang = 'zh'): CoverItem[] {
   const tt = (key: string, vars?: Record<string, string | number>) => t(lang, key, vars);
   const bandsSorted = sortedBands(stats);
-  return [
+  const covers: CoverItem[] = [
     { id: 'dxcc', title: tt('story.card.dxcc.title'), big: fmtNumber(stats.dxccCount), line: tt('story.card.dxcc.line') },
     { id: 'qso', title: tt('story.card.qso.title'), big: fmtNumber(stats.qsoTotal), line: tt('story.card.qso.line') },
     { id: 'qsl', title: tt('story.card.qsl.title'), big: fmtNumber(stats.qslTotal), line: tt('story.card.qsl.line', { rate: stats.qslRate.toFixed(1) }) },
@@ -96,6 +104,7 @@ export function buildCovers(stats: YearStats, badges: BadgeSet, lang: Lang = 'zh
     { id: 'grids', title: tt('story.card.grids.title'), big: fmtNumber(stats.grids.count), line: tt('story.card.grids.line', { n: stats.grids.count }) },
     { id: 'badge', title: tt('story.card.badge.title'), big: badges.main.icon, line: badges.main.title },
   ];
+  return stats.dxccCount > 0 ? covers : covers.filter(c => c.id !== 'dxcc');
 }
 
 export function buildChapters(stats: YearStats, lang: Lang = 'zh'): ChapterItem[] {
@@ -117,7 +126,9 @@ export function buildChapters(stats: YearStats, lang: Lang = 'zh'): ChapterItem[
     },
     {
       title: tt('story.chapter.qsl.title'),
-      metric: tt('story.chapter.qsl.metric', { n: stats.dxccConfirmed }),
+      metric: stats.dxccCount > 0
+        ? tt('story.chapter.qsl.metric', { n: stats.dxccConfirmed })
+        : fmtNumber(stats.qslTotal) + ' QSL',
       line: tt('story.chapter.qsl.line', {
         qsl: fmtNumber(stats.qslTotal),
         rate: stats.qslRate.toFixed(1),

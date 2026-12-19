@@ -27,7 +27,7 @@ const SUMMARY_SECTIONS: Array<[string, string]> = [
   ['sec-rank', 'summary.countries.title'],
 ];
 
-function journeyMarks(): ScrollMark[] {
+function journeyMarks(t: (key: string) => string): ScrollMark[] {
   const out: ScrollMark[] = [];
   document.querySelectorAll<HTMLElement>('.flight-chapter').forEach((el) => {
     const title = el.querySelector('h2')?.textContent?.trim() ?? '';
@@ -37,7 +37,7 @@ function journeyMarks(): ScrollMark[] {
       .join(' ')
       .trim();
     const line = el.querySelector('p')?.textContent?.trim() ?? '';
-    out.push({ id: `turn-${out.length}`, top: el.getBoundingClientRect().top + window.scrollY, label: title, detail: metric ? `${metric} — ${line}` : line });
+    out.push({ id: `turn-${out.length}`, top: el.getBoundingClientRect().top + window.scrollY, label: title, detail: metric ? `${metric}${t('common.sep')}${line}` : line });
   });
   return out;
 }
@@ -70,7 +70,7 @@ function Shell() {
   const collect = useCallback(
     (kind: 'journey' | 'summary') => {
       const read = () => {
-        const next = kind === 'journey' ? journeyMarks() : summaryMarks(t);
+        const next = kind === 'journey' ? journeyMarks(t) : summaryMarks(t);
         setMarks(next);
         setMarksKey(`${kind}:${next.map((m) => Math.round(m.top)).join(',')}`);
       };

@@ -77,6 +77,7 @@ function buildUpstreamUrl(input: LotwRequest, base: string): URL {
   url.searchParams.set('password', input.password ?? '');
   url.searchParams.set('qso_query', '1');
   url.searchParams.set('qso_qsl', input.confirmedOnly ? 'yes' : 'no');
+  url.searchParams.set(input.confirmedOnly ? 'qso_qslsince' : 'qso_qsorxsince', '1900-01-01');
   url.searchParams.set('qso_withown', 'yes');
   url.searchParams.set('qso_qsldetail', 'yes');
   url.searchParams.set('qso_mydetail', 'yes');

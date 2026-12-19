@@ -178,13 +178,17 @@ export function Summary() {
         <div className="card flex flex-col justify-between p-5 md:col-span-6 lg:col-span-6">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div className="text-xl font-bold tracking-tight">
-              {t('summary.dxcc.reached')} <span className="text-apple-blue tnum">{stats.dxccCount}</span>{' '}
-              {t('summary.dxcc.entities', { n: stats.dxccCount })}
-              {stats.dxccMissing > 0 && (
-                <p className="mt-1 text-xs font-normal leading-relaxed tracking-normal text-[#6E6E73] dark:text-[#98989D]">
-                  {t('summary.dxcc.note', { confirmed: confirmedDxcc, missing: stats.dxccMissing })}
-                </p>
-              )}
+              {stats.dxccCount > 0 ? (
+                <>
+                  {t('summary.dxcc.reached')} <span className="text-apple-blue tnum">{stats.dxccCount}</span>{' '}
+                  {t('summary.dxcc.entities', { n: stats.dxccCount })}
+                  {stats.dxccMissing > 0 && (
+                    <p className="mt-1 text-xs font-normal leading-relaxed tracking-normal text-[#6E6E73] dark:text-[#98989D]">
+                      {t('summary.dxcc.note', { confirmed: confirmedDxcc, missing: stats.dxccMissing })}
+                    </p>
+                  )}
+                </>
+              ) : t('summary.aria.overview')}
             </div>
             {wac > 0 && (
             <span
@@ -257,24 +261,24 @@ export function Summary() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="break-all font-mono text-3xl font-bold tracking-tight">{stats.odx.call}</span>
                   <span className="rounded-full bg-white/20 px-2 py-1 text-xs">
-                    {t(`odx.${stats.odx.kind}`)} {stats.odx.satName}
+                    {stats.odx.satName ? t('odx.kindWithSat', { kind: t(`odx.${stats.odx.kind}`), sat: stats.odx.satName }) : t(`odx.${stats.odx.kind}`)}
                   </span>
                 </div>
                 <div className="tnum mt-1 text-2xl font-semibold text-white/95">{fmtKm(stats.odx.distanceKm)}</div>
                 <p className="mt-1 text-xs leading-relaxed text-white/90">
-                  {t('odx.note')} {stats.odx.inferredHome && t('odx.estimated')}
+                  {stats.odx.inferredHome ? t('odx.note.estimated') : t('odx.note')}
                 </p>
               </div>
               {otherDistances.map(row => (
                 <div key={row.kind} className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
-                  <span>{t(`odx.${row.kind}`)} · {row.call} {row.satName}</span>
+                  <span>{`${t(`odx.${row.kind}`)} ${row.call}${row.satName ? ` ${row.satName}` : ''}`}</span>
                   <span className="tnum font-semibold">{fmtKm(row.distanceKm)}</span>
                   {row.inferredHome && <span>{t('odx.estimated')}</span>}
                 </div>
               ))}
               <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs text-white/85">
                 <span>
-                  {stats.odx.band} {stats.odx.mode} · {stats.odx.myGrid} → {stats.odx.grid}
+                  {t('odx.link', { band: stats.odx.band, mode: stats.odx.mode, from: stats.odx.myGrid, to: stats.odx.grid })}
                 </span>
                 <span>{fmtDateShort(stats.odx.date)}</span>
               </div>
@@ -331,7 +335,7 @@ export function Summary() {
               {t('summary.rhythm.peak.pre')}{' '}
               <span className="text-apple-blue">{String(stats.night.peakHour).padStart(2, '0')}:00</span>
               <span className="ml-1.5 text-xs font-normal text-[#6E6E73] dark:text-[#98989D]">
-                {t('summary.rhythm.local')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                {t('summary.rhythm.localAt', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
               </span>
             </div>
             <span className="pill rounded-full bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-apple-indigo">

@@ -29,13 +29,32 @@
 
 ## Open Graph
 
-`index.html` 预置了 `og:title` / `og:description` / `og:image`（以及同内容的 `twitter:*`），运行时把缩略图补成当前站点的绝对地址。
+`index.html` 预置了 `og:title` / `og:description` / `og:image`（以及同内容的 `twitter:*`），并附带微信、QQ 常读的 `itemprop="image"`、`name="image" property="og:image"` 和 `name="commonjsapi"` 别名。
+
+`og:image` 在源文件里写死为正式域名 `https://annual.qsl.fan/cdn-cgi/image/width=1200,height=630,fit=cover,format=png/share-card.png`：构建时不知道最终部署在哪个域名，而微信、QQ 等静态抓取器不执行脚本，只会读源文件。在浏览器里分享时，`index.html` 的脚本按当前站点和窗口宽度拼出同样的 URL（宽度 600–1200、比例 8:5），再同步改写 `og:image`、`twitter:image` 和上述别名。
+别名标签由 `vite.config.ts` 的 `og-image-aliases` 插件在构建时注入，不要手改 `dist/`。
+
+## 封面是实时渲染的
+
+站点上实际发给平台的图走 Cloudflare 的 **URL 图片变换** `/cdn-cgi/image/<参数>/<源图>`：Worker 在收到请求时拿 `public/share-card@2x.png`（2400×1260）现场缩放、裁切、转 PNG，结果再进边缘缓存。不是预先截好的成品，换源图后不用管尺寸。
+
+- 源图固定是 2× 版本；`width=1200` 只是把源图缩到目标尺寸，`height=630` 配合 `fit=cover` 保证比例，`format=png` 避免头像被压成有损图。
+- Worker 路由到 `annual.qsl.fan` 时，**Worker 级别**的图片变换设置会覆盖 zone 设置；而开启 Worker 级别 URL 变换的 `[images.url_transformations] enabled = true` 只有 wrangler 4 才认（项目当前是 3.114，`--dry-run` 会报 `Unexpected fields found in images field`）。所以目前走 zone 设置：Dashboard → Images → Transformations 为 `annual.qsl.fan` 打开。以后升级到 wrangler 4 可以把这一行加进 `wrangler.home.toml`，部署时就自动带上，不必再手点 Dashboard。
+- `public/share-card.png`（1200×630）是兼容图：老卡片、以及没有 `/cdn-cgi/image/` 的环境（如 GitHub Pages 上的预览）回落到它。
+- 本地 `vite preview` 没有该接口，`vite.config.ts` 会把 `/cdn-cgi/image/<参数>/<路径>` 重写到 `<路径>`，只用于本地验证。
+
+验证线上是否生效：
+
+```bash
+curl -sI "https://annual.qsl.fan/cdn-cgi/image/width=1200,height=630,fit=cover,format=png/share-card.png" | head -3
+# 期望 200 image/png；404 表示变换没开，平台会退回读不到图
+```
 
 封面是 **1200×630** 的横版图，Telegram、Twitter、Slack、Discord 等平台按 `summary_large_image` 展示。
 图由脚本生成，不手改：
 
 ```bash
-npm run share-card   # 输出 public/share-card.png
+npm run share-card   # 输出 public/share-card@2x.png 与 public/share-card.png
 ```
 
 `scripts/gen-share-card.mjs` 用本机 Chrome 无头渲染一张**左右排版**的封面：

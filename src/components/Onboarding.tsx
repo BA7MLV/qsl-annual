@@ -373,7 +373,7 @@ function LotwForm({
           <label htmlFor="lotw-since">
             <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
               {t('onboarding.lotw.since')}
-              <span className="text-xs font-normal text-[#606067] dark:text-[#afb2ba]">{t('onboarding.lotw.localTime')} · {deviceOffsetLabel(since)}</span>
+              <span className="text-xs font-normal text-[#606067] dark:text-[#afb2ba]">{t('onboarding.lotw.localTimeWithOffset', { offset: deviceOffsetLabel(since) })}</span>
             </span>
           </label>
           <div className="lotw-date">
@@ -501,9 +501,9 @@ function ProgressPanel({ progress: view, onCancel }: { progress: ParseProgress; 
   const waiting = loadedBytes === 0;
   const seconds = Math.floor((view.elapsedMs ?? 0) / 1000);
   const codes = [
-    ['CQ', '−·−·  −−·−', t('onboarding.signal.cq')],
-    ['73', '−−···  ···−−', t('onboarding.signal.73')],
-    ['QSL', '−−·−  ···  ·−··', t('onboarding.signal.qsl')],
+    ['CQ', '−.−.  −−.−', t('onboarding.signal.cq')],
+    ['73', '−−...  ...−−', t('onboarding.signal.73')],
+    ['QSL', '−−.−  ...  .−..', t('onboarding.signal.qsl')],
   ];
   const [code, morse, meaning] = codes[Math.floor(seconds / (view.demo ? 3 : 6)) % codes.length];
   return (
@@ -521,7 +521,7 @@ function ProgressPanel({ progress: view, onCancel }: { progress: ParseProgress; 
       <h2 className="text-xl font-semibold tracking-tight" role="status">{view.message}</h2>
       <div className="mt-2 text-sm tabular-nums text-[#606067] dark:text-[#afb2ba]">
         {waiting ? t('onboarding.progress.waiting', { n: seconds }) : (
-          <>{fmtBytes(loadedBytes)}{totalBytes > 0 && ` / ${fmtBytes(totalBytes)}`}{eta && pctNow !== null && ` · ${eta}`}</>
+          <>{fmtBytes(loadedBytes)}{totalBytes > 0 && ` / ${fmtBytes(totalBytes)}`}{eta && pctNow !== null && `${t('common.sep')}${eta}`}</>
         )}
       </div>
       {pctNow !== null && <progress className="mt-4 h-1.5 w-full accent-apple-blue" aria-label={phaseLabel[phase]} max={100} value={pctNow} />}

@@ -186,6 +186,38 @@ describe('年度聚合', () => {
     expect(terrestrial.emeCount).toBe(0);
     expect(terrestrial.satellites.count).toBe(0);
   });
+
+  it('特殊传播按年计数，记录次数与当年度第一次的日期和对方呼号', () => {
+    const base = { QSO_DATE: '20260601', TIME_ON: '120000', BAND: '2m', MODE: 'CW', MY_GRIDSQUARE: 'OM89' };
+    const { years: [y] } = build(
+      rec({ ...base, CALL: 'JA1AA', PROP_MODE: 'MS' }),
+      rec({ ...base, CALL: 'JA2BB', PROP_MODE: ' ms ', QSO_DATE: '20260301' }),
+      rec({ ...base, CALL: 'JA3CC', PROP_MODE: 'AS', QSO_DATE: '20260105' }),
+      rec({ ...base, CALL: 'JA4DD', PROP_MODE: 'ECH' }),
+      rec({ ...base, CALL: 'JA5EE', PROP_MODE: 'ECH', QSO_DATE: '20260105' }),
+      rec({ ...base, CALL: 'JA6FF', PROP_MODE: 'AS' }),
+      rec({ ...base, CALL: 'JA7GG', PROP_MODE: 'SAT' }),
+      rec({ ...base, CALL: 'JA8HH', PROP_MODE: 'XYZ' }),
+      rec({ ...base, CALL: 'JA9II', PROP_MODE: 'ES' }),
+    );
+    // 排序：次数相同按「罕见程度」固定顺序（流星余迹排在最前），与出现顺序无关
+    expect(y.props).toEqual([
+      { code: 'MS', count: 2, firstDate: '20260301', firstCall: 'JA2BB' },
+      { code: 'AS', count: 2, firstDate: '20260105', firstCall: 'JA3CC' },
+      { code: 'ECH', count: 2, firstDate: '20260105', firstCall: 'JA5EE' },
+    ]);
+    // 不认识的代码与常规方式（偶发 E 层）忽略；卫星与月面反射不进入这张表
+    expect(y.satellites.count).toBe(1);
+    expect(y.qsoTotal).toBe(9);
+    expect(y.props?.some(p => p.code === 'XYZ' as never)).toBe(false);
+    // 跨年：各年各自保留「第一次」
+    const { years: [cur, prev] } = build(
+      rec({ ...base, CALL: 'JA1AA', PROP_MODE: 'MS', QSO_DATE: '20260201' }),
+      rec({ ...base, CALL: 'JA2BB', PROP_MODE: 'MS', QSO_DATE: '20250701' }),
+    );
+    expect(cur.props).toEqual([{ code: 'MS', count: 1, firstDate: '20260201', firstCall: 'JA1AA' }]);
+    expect(prev.props).toEqual([{ code: 'MS', count: 1, firstDate: '20250701', firstCall: 'JA2BB' }]);
+  });
 });
 
 describe('称号引擎', () => {
@@ -349,5 +381,53 @@ describe('年度地表距离与分类最远通联', () => {
     expect(y.odxList[0]).toEqual(y.odx);
     expect(y.odx?.kind).toBe('satellite');
     expect(y.odxByKind.ground?.grid).toBe('PM95');
+  });
+});
+
+describe('LoTW 对方实体与本站实体', () => {
+  const base = { CALL: 'BA1TEST', QSO_DATE: '20250301', MY_DXCC: 318, BAND: '20M', MODE: 'CW' };
+
+  it('同属中国的对方计入一次，未提供对方编号的通联单列', () => {
+    const [y] = build(rec({ ...base, DXCC: 318, QSL_RCVD: 'Y' }).repeat(4),
+      rec({ ...base, QSL_RCVD: 'N' }).repeat(3)).years;
+    expect(y).toMatchObject({ qsoTotal: 7, qslTotal: 4, dxccCount: 1, dxccList: ['#318'], dxccConfirmed: 1, dxccMissing: 3 });
+  });
+
+  it('217 条只有本站 DXCC 的记录不展示零实体战绩', async () => {
+    const [y] = build(rec({ ...base, QSL_RCVD: 'N' }).repeat(217)).years;
+    expect(y).toMatchObject({ qsoTotal: 217, dxccCount: 0, dxccConfirmed: 0, dxccMissing: 217 });
+    const { buildHighlights, buildCovers, buildChapters } = await import('../src/components/Story');
+    expect(buildHighlights(y, y.dxccConfirmed).some(h => h.id === 'dxcc')).toBe(false);
+    expect(buildCovers(y, computeBadges(y)).some(c => c.id === 'dxcc')).toBe(false);
+    expect(buildChapters(y)[1].metric).toBe('0 QSL');
+  });
+});
+
+it('特殊传播在同一天按 UTC 排序，仅保留首次 QSO 自己的双方网格', () => {
+  const base = { QSO_DATE: '20260601', BAND: '2m', MODE: 'CW', PROP_MODE: 'AS', MY_GRIDSQUARE: 'OM89' };
+  const late = rec({ ...base, CALL: 'DL1AA', TIME_ON: '083000', GRIDSQUARE: 'JO42' });
+  const early = rec({ ...base, CALL: 'JA1AA', TIME_ON: '013000', GRIDSQUARE: 'PM95' });
+  expect(build(late, early).years[0].props?.[0]).toMatchObject({
+    firstCall: 'JA1AA', count: 2, route: { myGrid: 'OM89', grid: 'PM95' },
+  });
+  const missing = rec({ ...base, CALL: 'JA3AA', TIME_ON: '010000' });
+  expect(build(late, missing).years[0].props?.[0].route).toBeUndefined();
+});
+
+describe('年度地表里程与初始方位', () => {
+  const base = { CALL: 'JA1AA', QSO_DATE: '20260115', MY_GRIDSQUARE: 'OM89', GRIDSQUARE: 'ON80' };
+  it('同一对网格重复通联按次累加，卫星和月反仅计算地表距离，缺失网格不推断', () => {
+    const [y] = build(rec(base), rec({ ...base, PROP_MODE: 'SAT' }), rec({ ...base, PROP_MODE: 'EME' }),
+      rec({ ...base, MY_GRIDSQUARE: '' }), rec({ ...base, GRIDSQUARE: '' })).years;
+    expect(y.travel?.count).toBe(3);
+    expect(y.travel?.km).toBeCloseTo(333.58524, 4);
+    expect(y.travel?.bearings[0]).toBe(3);
+  });
+  it('六位 VUCC 多网格只计一条，同网格不产生方位', () => {
+    const [y] = build(rec({ ...base, MY_GRIDSQUARE: '', MY_VUCC_GRIDS: 'OM89AA,OM89AB',
+      GRIDSQUARE: '', VUCC_GRIDS: 'PM95AA,PM95AB' }), rec({ ...base, GRIDSQUARE: 'OM89' })).years;
+    expect(y.travel?.count).toBe(2);
+    expect(y.travel?.bearings.reduce((a,b) => a+b,0)).toBe(1);
+    expect(Math.round(y.travel!.km)).toBe(y.odx?.distanceKm);
   });
 });

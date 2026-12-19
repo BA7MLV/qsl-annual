@@ -1,6 +1,5 @@
 import { t } from '../../i18n';
 import type { Lang } from '../../i18n';
-import { duration } from './story';
 
 const reelBase = import.meta.env.BASE_URL + 'reel/';
 
@@ -33,7 +32,10 @@ export async function record(
   signal: AbortSignal,
   progress: (percent: number) => void,
   lang: Lang = 'zh',
+  /** 成片时长（秒），由停留点的数量决定；必须与 draw 的时间轴一致 */
+  length: number,
 ) {
+  const duration = length;
   /** 录制过程中抛出的错误文案：调用方拿到整句，这里按语言取词 */
   const error = (key: string) => new Error(t(lang, key));
   if (typeof MediaRecorder === 'undefined' || !canvas.captureStream)

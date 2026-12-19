@@ -411,7 +411,7 @@ export function parseAdif(text: string): RawFields[] {
 
 function vuccList(raw?: string) {
   if (!raw) return undefined;
-  const grids = raw.toUpperCase().split(',').map(g => g.trim()).filter(g => /^[A-R]{2}\d{2}$/.test(g));
+  const grids = raw.toUpperCase().split(',').map(g => g.trim()).filter(g => /^[A-R]{2}\d{2}(?:[A-X]{2}(?:\d{2})?)?$/.test(g));
   return grids.length ? [...new Set(grids)] : undefined;
 }
 

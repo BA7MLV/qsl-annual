@@ -104,6 +104,10 @@ In local development, click **载入演示日志** (Load demo log) to walk throu
 
 If LoTW fetching fails, export `lotwreport.adi` from LoTW and import it locally; the statistics are identical. Fetching only confirmed QSOs (`qso_qsl=yes`) means the report describes that subset rather than your whole log.
 
+Clear the start date to request the full history. The app sets the LoTW receipt date for uploads or confirmations to 1900-01-01 to avoid the default reporting window. A selected start date filters by local QSO time.
+
+DXCC counts distinct numeric IDs of contacted stations, including contacts within your own entity. Unconfirmed records may contain only `MY_DXCC`. They count toward the QSO total. If no contact has a usable `DXCC` field, the report hides the DXCC statistics.
+
 ### Shareable output
 
 - **Poster**: export a 1600×1000 landscape or 1000×1600 portrait PNG. The preview and the export are the same DOM tree, so what you see is what you get; the QR code is already baked into the DOM before export.

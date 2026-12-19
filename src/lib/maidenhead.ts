@@ -69,7 +69,7 @@ export function latLonToGrid(lat: number, lon: number, precision: 4 | 6 | 8 = 6)
   return precision >= 8 ? `${base}${ext}` : precision === 4 ? base.slice(0, 4) : base;
 }
 
-const EARTH_RADIUS_KM = 6371.0088;
+export const EARTH_RADIUS_KM = 6371.0088;
 
 function toRad(deg: number): number {
   return (deg * Math.PI) / 180;

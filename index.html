@@ -19,9 +19,13 @@
       property="og:description"
       content="QSL Year 是业余无线电年度总结生成器。可从 ARRL LoTW 获取通联日志，或导入本地 ADIF 文件，在浏览器中查看 QSO 通联、QSL 确认、频段和通联地图，并导出分享海报或短片。"
     />
-    <!-- og:image 必须是绝对地址；先写协议相对路径，运行时按当前站点补成完整 URL。
-         1200×630 的封面由 `npm run share-card` 生成到 public/share-card.png。 -->
-    <meta property="og:image" content="https://annual.qsl.fan/share-card.png" />
+    <!-- og:image 必须是绝对地址，但构建时不知道最终部署在哪个域名（GitHub Pages 还是
+         自定义域名），所以这里先写正式域名 annual.qsl.fan 作为占位；微信、QQ 等静态抓取器
+         不执行脚本，会读到这个占位地址（包括其中的 /cdn-cgi/image 参数，Cloudflare 会忽略
+         这些参数原样返回图片）。下面的脚本会在浏览器里拼出当前站点的地址。
+         微信/QQ 还会读的 itemprop / commonjsapi 别名由 vite 的 og-image-aliases 插件补上。
+         图由 `npm run share-card` 生成到 public/share-card.png，源是 2× 的 share-card@2x.png。 -->
+    <meta property="og:image" content="https://annual.qsl.fan/cdn-cgi/image/width=1200,height=630,fit=cover,format=png/share-card.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -33,7 +37,7 @@
       name="twitter:description"
       content="QSL Year 是业余无线电年度总结生成器。可从 ARRL LoTW 获取通联日志，或导入本地 ADIF 文件，在浏览器中查看 QSO 通联、QSL 确认、频段和通联地图，并导出分享海报或短片。"
     />
-    <meta name="twitter:image" content="https://annual.qsl.fan/share-card.png" />
+    <meta name="twitter:image" content="https://annual.qsl.fan/cdn-cgi/image/width=1200,height=630,fit=cover,format=png/share-card.png" />
     <meta name="format-detection" content="telephone=no" />
     <script>
       // <html lang> 按已保存的语言（qsl-lang: zh / hk / en / ja）或浏览器语言设置。
@@ -62,17 +66,37 @@
       document.documentElement.classList.toggle('dark', savedTheme === 'dark' || (savedTheme !== 'light' && prefersDark));
     </script>
     <script>
-      // 分享卡片缩略图：把占位的 og:image 换成当前站点下的绝对 URL（微信只认绝对 URL）。
-      // 静态抓取器会读上面的协议相对路径，所以 Twitter 的 twitter:image 同步更新。
+      // 分享卡片缩略图：OG 地址在浏览器里按当前站点和显示尺寸拼出来（微信只认绝对 URL）。
+      // /cdn-cgi/image/… 是 Cloudflare 的实时图片渲染接口：由源图现场缩放、裁切、输出 PNG，
+      // 不是预先截好的成品（部署在 GitHub Pages 等没有该接口的环境时会返回 404，但那些环境
+      // 本来也是用 annual.qsl.fan 的地址）。同步改各平台的别名标签，og:url 写入当前地址。
       try {
         const dir = location.pathname.replace(/[^/]*$/, '');
-        const abs = new URL(dir + 'share-card.png', location.origin).href;
+        // 按卡片常见宽度拼尺寸，不超过源图尺寸，避免放大小图。
+        const width = Math.min(1200, Math.max(600, Math.round((window.innerWidth || 1200) * 2)));
+        const url = new URL(dir + 'share-card.png', location.origin);
+        const height = Math.round(width * 0.525);
+        const render = `${location.origin}/cdn-cgi/image/width=${width},height=${height},fit=cover,format=png${url.pathname}${url.search}`;
         for (const sel of [
           'meta[property="og:image"]',
           'meta[name="twitter:image"]',
+          'meta[itemprop="image"]',
+          'meta[name="image"]',
         ]) {
           const meta = document.querySelector(sel);
-          if (meta) meta.setAttribute('content', abs);
+          if (meta) meta.setAttribute('content', render);
+        }
+        for (const sel of ['meta[property="og:image:width"]', 'meta[property="og:image:height"]']) {
+          const meta = document.querySelector(sel);
+          if (meta) meta.setAttribute('content', String(sel.includes('width') ? width : height));
+        }
+        const common = document.querySelector('meta[name="commonjsapi"]');
+        if (common) {
+          try {
+            const share = JSON.parse(common.getAttribute('content') || '{}');
+            share.img = render;
+            common.setAttribute('content', JSON.stringify(share));
+          } catch (_) {}
         }
         const ogUrl = document.createElement('meta');
         ogUrl.setAttribute('property', 'og:url');

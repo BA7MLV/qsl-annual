@@ -1,4 +1,7 @@
-// 生成 Open Graph 封面图 public/share-card.png（1200×630）。
+// 生成 Open Graph 封面源图 public/share-card@2x.png（2400×1260），以及兼容图
+// public/share-card.png（1200×630，老卡片 / 没有图片渲染接口的环境会读到这里）。
+// 站点上的 og:image 指向 Cloudflare 的实时渲染接口 /cdn-cgi/image/…，
+// 真正发给平台的是这张 2× 源图按需要的尺寸现场缩放的 PNG，不是预先截好的成品。
 //
 // 用法（先起本地服务，与 scripts/readme-shots.mjs 相同）：
 //   npx vite build && npx vite preview --port 5290
@@ -11,7 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const URL = process.argv[2] || 'http://127.0.0.1:5290/';
-const OUT = 'public/share-card.png';
+const OUT = 'public/share-card@2x.png';
+const FALLBACK = 'public/share-card.png';
 const W = 1200;
 const H = 630;
 const S = 2; // 按 2× 渲染再缩回 1200×630：文字和网点边缘更干净
@@ -203,7 +207,7 @@ const html = `<!doctype html>
 <body>
 <main>
   <svg viewBox="0 0 1200 630" aria-hidden="true"><path d="${dots.join('')}" /></svg>
-  <header><h1>我的年度<br>电波回顾</h1><p>ba7mlv.github.io/qsl-annual</p></header>
+  <header><h1>我的年度<br>电波回顾</h1><p>annual.qsl.fan</p></header>
   <figure><img src="${appShot}" alt="年度通联回顾" /><i></i></figure>
 </main>
 </body>
@@ -230,6 +234,8 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
-// Chrome 按窗口出图（2400×1260），缩回 1200×630
-execFileSync('sips', ['-z', String(H), String(W), OUT], { stdio: 'ignore' });
-console.log(`wrote ${OUT} (${W}×${H})`);
+// Chrome 按窗口出图（2400×1260）= 2× 源图；再缩一份 1200×630 给老卡片 / 无渲染接口的环境。
+execFileSync('cp', [OUT, FALLBACK], { stdio: 'ignore' });
+execFileSync('sips', ['-z', String(H), String(W), FALLBACK], { stdio: 'ignore' });
+console.log(`wrote ${OUT} (${W * S}×${H * S})`);
+console.log(`wrote ${FALLBACK} (${W}×${H})`);

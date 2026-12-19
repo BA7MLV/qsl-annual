@@ -3,14 +3,18 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { toCanvas } from 'html-to-image';
 import { FlightStage, chapterMotion, flightGlobe } from '../../components/Journey';
-import { ease, journeyFrames, spaceSteps } from '../journey';
+import { ease, journeyFrames, propMotion, propRoute, unusualProps, spaceSteps } from '../journey';
 import type { BadgeSet, YearStats } from '../types';
+import { drawTravel } from '../travelArt';
+import { drawPropPath, propPose } from '../propPath';
 import { stepAt } from './story';
 import { LANG_TAG, t } from '../../i18n';
 import type { Lang } from '../../i18n';
 
 const width = 1440,
   height = 810;
+/** 每种传播方式在进入 / 离开时各预生成多少帧 */
+const PROP_FRAMES = 17;
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
 // A real 16:9 viewport keeps the desktop vw/svh rules even on portrait phones.
@@ -52,9 +56,11 @@ async function layout(stats: YearStats, badges: BadgeSet, dark: boolean, ratio: 
     const ink = getComputedStyle(stage).color;
     const accent = getComputedStyle(get('.flight-dial')).color;
     const articles = Array.from(doc.querySelectorAll<HTMLElement>('.flight-chapter'));
-    const dotBoxes = Array.from(doc.querySelectorAll('.flight-links span'), (el) =>
-      el.getBoundingClientRect(),
-    );
+    const dotBoxes = Array.from(doc.querySelectorAll<HTMLElement>('.flight-links button'), (el) => ({
+      box: el.querySelector('span')!.getBoundingClientRect(),
+      // 这个导航点覆盖的停留点范围 [起, 止]；奇遇章的一个点覆盖开场到全部方式
+      range: (el.dataset.steps ?? '0,0').split(',').map(Number) as [number, number],
+    }));
     const capture = (el: HTMLElement) =>
       toCanvas(el, { pixelRatio: ratio, skipFonts: true, cacheBust: false });
     const layers = [];
@@ -68,11 +74,13 @@ async function layout(stats: YearStats, badges: BadgeSet, dark: boolean, ratio: 
     }
     const moon = doc.querySelector<HTMLCanvasElement>('.flight-moon');
     // Serialize our own SVG artwork separately so all rotations stay smooth.
-    async function svg(selector: string, part?: string) {
+    async function svg(selector: string, part?: string, vars?: Record<string, string>) {
       const clone = get(selector).cloneNode(true) as SVGSVGElement;
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       clone.style.color = accent;
       clone.style.fontFamily = getComputedStyle(stage).fontFamily;
+      // 插图的动作由这两个变量驱动；写在内联样式上，序列化后仍然成立
+      for (const [key, value] of Object.entries(vars ?? {})) clone.style.setProperty(key, value);
       if (part) clone.querySelector(part)?.remove();
       const image = new Image();
       image.src =
@@ -84,6 +92,28 @@ async function layout(stats: YearStats, badges: BadgeSet, dark: boolean, ratio: 
     const hours = await svg('.flight-dial', '.flight-bands');
     const bands = await svg('.flight-dial', '.flight-hours');
     const satellite = stats.satellites.count ? await svg('.flight-satellite svg') : null;
+    // 奇遇章里每种传播方式：动作由进度驱动，所以每种各预生成一组帧——
+    // 进入（--in 0→1）与离开（--out 0→1）各 PROP_FRAMES 张，绘制时取最接近的一帧
+    const framesOf = () =>
+      Array.from({ length: PROP_FRAMES }, (_, i) => (i / (PROP_FRAMES - 1)).toFixed(3));
+    const props: { enter: HTMLImageElement[]; leave: HTMLImageElement[]; box: DOMRect }[] = [];
+    const slots = Array.from(doc.querySelectorAll<HTMLElement>('.flight-prop-slot'));
+    for (const [k, slot] of slots.entries()) {
+      slot.dataset.cap = String(k);
+      const el = slot.querySelector('svg');
+      if (!el) {
+        // 纯球面特效无需缓存 SVG，仍保留对应的章节序号。
+        props.push({ enter: [], leave: [], box: slot.getBoundingClientRect() });
+        continue;
+      }
+      const pick = '[data-cap="' + k + '"] svg';
+      const enter: HTMLImageElement[] = [], leave: HTMLImageElement[] = [];
+      for (const v of framesOf()) {
+        enter.push(await svg(pick, undefined, { '--in': String(ease(+v)), '--out': '0', '--phase': String(+v - 1) }));
+        leave.push(await svg(pick, undefined, { '--in': '1', '--out': String(ease(+v)), '--phase': v }));
+      }
+      props.push({ enter, leave, box: el.getBoundingClientRect() });
+    }
     get('.flight-visual').style.visibility = 'hidden';
     get('.flight-links').style.visibility = 'hidden';
     const backdrop = await toCanvas(stage, {
@@ -93,9 +123,10 @@ async function layout(stats: YearStats, badges: BadgeSet, dark: boolean, ratio: 
         !node.classList?.contains('flight-chapter') &&
         !node.classList?.contains('flight-dial') &&
         !node.classList?.contains('sat-orbit') &&
-        !node.classList?.contains('flight-moon'),
+        !node.classList?.contains('flight-moon') &&
+        !node.classList?.contains('flight-prop-slot'),
     });
-    return { box, ink, accent, layers, dotBoxes, hours, bands, satellite, moon, backdrop };
+    return { box, ink, accent, layers, dotBoxes, hours, bands, satellite, moon, props, backdrop };
   } finally {
     root.unmount();
     frame.remove();
@@ -117,10 +148,12 @@ export async function createRenderer(
   signal.throwIfAborted();
   const art = await layout(stats, badges, dark, ratio, signal, lang);
   signal.throwIfAborted();
-  const { box, ink, accent, layers, dotBoxes, hours, bands, satellite, moon, backdrop } = art;
+  const { box, ink, accent, layers, dotBoxes, hours, bands, satellite, moon, props, backdrop } = art;
   const hasBird = badges.all.some(b => b.id === 'coo');
+  const modes = unusualProps(stats).list;
+  const routes = modes.map(propRoute);
   const frames = journeyFrames(stats, dark);
-  const { last, moon: moonStep, satellite: satStep } = spaceSteps(stats);
+  const { last, moon: moonStep, satellite: satStep, unusual: unusualStep } = spaceSteps(stats);
   const globeCanvas = document.createElement('canvas');
   document.createElement('div').append(globeCanvas);
   const opts = { alpha: true, antialias: true, depth: false };
@@ -134,8 +167,7 @@ export async function createRenderer(
     const step = stepAt(seconds, last);
     const index = Math.round(step);
     const show = (i: number) => ease(1 - Math.abs(step - i));
-    const lunar = show(moonStep),
-      sat = show(satStep);
+    const lunar = show(moonStep), sat = show(satStep);
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.drawImage(backdrop, 0, 0, width, height);
     const { opacity, y } = chapterMotion(index - step);
@@ -144,9 +176,9 @@ export async function createRenderer(
     c.drawImage(image, rect.x, rect.y + y, rect.width, rect.height);
     c.fillStyle = ink;
     dotBoxes.forEach((dot, i) => {
-      c.globalAlpha = index === i ? 1 : 0.2;
+      c.globalAlpha = index >= dot.range[0] && index <= dot.range[1] ? 1 : 0.2;
       c.beginPath();
-      c.arc(dot.x + dot.width / 2, dot.y + dot.height / 2, dot.width / 2, 0, Math.PI * 2);
+      c.arc(dot.box.x + dot.box.width / 2, dot.box.y + dot.box.height / 2, dot.box.width / 2, 0, Math.PI * 2);
       c.fill();
     });
     c.globalAlpha = 1;
@@ -164,14 +196,18 @@ export async function createRenderer(
     }
     dial(hours, show(1), 0, 0.74 + 0.26 * show(1));
     dial(bands, show(2), ((show(2) - 1) * 65 * Math.PI) / 180, 1);
-    globe.update(frames(step));
-    c.drawImage(globeCanvas, -0.5 - 0.22 * lunar, -0.5 + 0.19 * lunar, 1, 1);
+    const camera = frames(step);
+    globe.update(camera);
+    // 与 radio.css 里 .flight-earth 的平移量保持一致（相对视觉区宽度）
+    c.drawImage(globeCanvas, -0.5 - 0.22 * lunar, -0.5 + 0.19 * lunar + camera.lift, 1, 1);
+    drawTravel(c, stats, step, dark, box.width);
     if (hasBird && index === last) {
       c.save();
       c.globalAlpha = show(last);
       drawCooBird(c, seconds);
       c.restore();
     }
+    c.save();
     if (satellite && sat) {
       c.globalAlpha = sat;
       c.rotate((((step - satStep) * 110 + 34) * Math.PI) / 180);
@@ -202,6 +238,34 @@ export async function createRenderer(
       c.rotate(((1 - lunar) * 35 * Math.PI) / 180);
       c.drawImage(moon, -0.19, -0.19, 0.38, 0.38);
     }
+    c.restore();
+    // 每种传播方式的插图：与交互回顾同一条滚动曲线——进入时被画出来，离开时做完动作退场
+    const frameAt = (frames: HTMLImageElement[], t: number) =>
+      frames[Math.max(0, Math.min(frames.length - 1, Math.round(t * (frames.length - 1))))];
+    props.forEach((prop, k) => {
+      const { alpha } = propMotion(step, unusualStep, k);
+      if (!alpha) return;
+      const phase = step - unusualStep - 1 - k;
+      const image = prop.enter.length ? (phase > 0 ? frameAt(prop.leave, phase) : frameAt(prop.enter, phase + 1)) : null;
+      const route = routes[k];
+      c.save();
+      if (route) {
+        c.translate(0, camera.lift);
+        drawPropPath(c, modes[k].code, route, camera, phase, alpha, dark, box.width);
+        if (!image) { c.restore(); return; }
+        const pose = propPose(modes[k].code, route, camera, phase);
+        c.globalAlpha = alpha * pose.visibility;
+        c.translate(pose.x, pose.y);
+        c.rotate(pose.rotation);
+        c.scale(pose.scale, pose.scale);
+        c.drawImage(image, -.3, -.0025 * pose.pivot, .6, .35);
+      } else if (image) {
+        c.globalAlpha = alpha;
+        c.drawImage(image, (prop.box.x - box.x) / box.width - .5,
+          (prop.box.y - box.y) / box.width - .5, prop.box.width / box.width, prop.box.height / box.width);
+      }
+      c.restore();
+    });
     c.restore();
   };
   // The globe's embedded land texture is decoded after construction.

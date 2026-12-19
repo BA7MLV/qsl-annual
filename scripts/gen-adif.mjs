@@ -124,6 +124,26 @@ const ENTITIES = [
 const SATELLITES = ['SO-50', 'RS-44', 'ISS', 'AO-91', 'FO-29', 'CAS-4A'];
 
 /**
+ * 特殊传播（PROP_MODE）固定插入的记录，让演示日志每次都能稳定出现「奇遇」章节。
+ * 流星余迹用 2m 弱信号模式；飞机散射用 2m CW；极光用 6m CW；EchoLink / IRLP / 互联网辅助是经互联网中转的语音。
+ * 字段：[PROP_MODE, 呼号, 国家, 大洲, 网格, DXCC, 频段, 模式, 模式组]
+ */
+const UNUSUAL_PROPS = [
+  ['MS', 'W8WN', 'United States', 'NA', 'EN61', 291, '2m', 'FSK441', 'DATA'],
+  ['MS', 'DL7JF', 'Germany', 'EU', 'JO42', 230, '2m', 'FSK441', 'DATA'],
+  ['AS', 'DL2NB', 'Germany', 'EU', 'JO42', 230, '2m', 'CW', 'CW'],
+  ['AS', 'DL2NB', 'Germany', 'EU', 'JO42', 230, '6m', 'CW', 'CW'],
+  ['AUR', 'SM5BSZ', 'Sweden', 'EU', 'JO89', 284, '6m', 'CW', 'CW'],
+  ['ECH', 'VK3AMA', 'Australia', 'OC', 'QF56', 150, '2m', 'FM', 'PHONE'],
+  ['ECH', 'VK3AMA', 'Australia', 'OC', 'QF56', 150, '2m', 'FM', 'PHONE'],
+  ['IRL', 'VK3AMA', 'Austria', 'EU', 'JN88', '206', '2m', 'FM', 'PHONE'],
+  ['INTERNET', 'ZL1AIX', 'New Zealand', 'OC', 'RE78', 170, '2m', 'FM', 'PHONE'],
+];
+
+/** 上表每种方式对应的发射频率（MHz），频段随之确定 */
+const PROP_FREQ = { '2m': 144.2, '6m': 50.2 };
+
+/**
  * 月球反射（EME）专用呼号：真实的月面反射网关 / 大天线台站。
  * 这些呼号只出现在 EME 记录里，任何一条都足够首次或当年第一次导入时命中。
  */
@@ -479,12 +499,46 @@ function generateYear(year, count, opts = {}) {
     );
   });
 
+  // 特殊传播：不消耗随机数（否则会扰动演示预览的三个数），每年固定插入、日期错开
+  const propDays = [64, 128, 172, 205, 233, 268, 301, 335, 358];
+  UNUSUAL_PROPS.forEach((entry, i) => {
+    out.push(buildPropRecord(year, Math.min(maxDayIndex, Math.min(359, propDays[i])), entry));
+  });
+
   // 按时间排序，更接近真实导出的顺序（LoTW 也是按时间）
   return out.sort((a, b) => {
     const da = a.match(/<QSO_DATE:\d+>(\d{8})/)?.[1] ?? '';
     const db = b.match(/<QSO_DATE:\d+>(\d{8})/)?.[1] ?? '';
     return da < db ? -1 : da > db ? 1 : 0;
   });
+}
+
+/**
+ * 一条确定性的特殊传播记录。不走 buildRecord：那条路径会消耗随机数，
+ * 会把演示预览（DEMO_PREVIEW）里的三个数带偏。
+ */
+function buildPropRecord(year, dayIndex, [propMode, call, country, cont, grid, dxcc, band, mode, group]) {
+  const date = new Date(Date.UTC(year, 0, 1));
+  date.setUTCDate(dayIndex + 1);
+  const pad = (n) => String(n).padStart(2, '0');
+  const dateStr = `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}`;
+  const fields = [
+    adifField('STATION_CALLSIGN', STATION),
+    adifField('CALL', call),
+    adifField('QSO_DATE', dateStr),
+    adifField('TIME_ON', '201530'),
+    adifField('BAND', band),
+    adifField('FREQ', (PROP_FREQ[band] ?? 144.2).toFixed(4)),
+    adifField('MODE', mode),
+    adifField('APP_LOTW_MODEGROUP', group),
+    adifField('PROP_MODE', propMode),
+    adifField('GRIDSQUARE', grid),
+    adifField('MY_GRIDSQUARE', 'OM89'),
+    adifField('COUNTRY', country),
+    adifField('CONT', cont),
+    adifField('DXCC', String(dxcc)),
+  ];
+  return fields.join(' ') + ' <EOR>\r\n';
 }
 
 const total2026 = Math.round(COUNT * 0.6);

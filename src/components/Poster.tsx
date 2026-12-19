@@ -246,13 +246,17 @@ export const Poster = forwardRef<
               )}
             </div>
             <h2 className="poster-headline mt-1 truncate text-[21px] font-bold leading-tight tracking-tight">
-              {tr('poster.headline.pre')}
-              {stats.continents.length > 0 && <>
-                <span className="tnum text-[#0A84FF]">{stats.continents.length}</span>
-                {tr('poster.headline.mid')}
-              </>}
-              <span className="tnum text-[#0A84FF]">{stats.dxccCount}</span>
-              {tr('poster.headline.post')}
+              {stats.dxccCount > 0 ? (
+                <>
+                  {tr('poster.headline.pre')}
+                  {stats.continents.length > 0 && <>
+                    <span className="tnum text-[#0A84FF]">{stats.continents.length}</span>
+                    {tr('poster.headline.mid')}
+                  </>}
+                  <span className="tnum text-[#0A84FF]">{stats.dxccCount}</span>
+                  {tr('poster.headline.post')}
+                </>
+              ) : tr('summary.aria.overview')}
             </h2>
           </div>
           {!portrait && (
@@ -311,11 +315,11 @@ export const Poster = forwardRef<
 
           <div className="poster-metrics col-span-9 flex min-h-0 flex-col gap-2">
             {/* 五个核心数字 */}
-            <div className="grid grid-cols-5 gap-2">
+            <div className={stats.dxccCount ? 'grid grid-cols-5 gap-2' : 'grid grid-cols-4 gap-2'}>
               <Kpi label={tr('poster.kpi.qso')} value={fmtNumber(stats.qsoTotal)} />
               <Kpi label={tr('poster.kpi.qsl')} value={fmtNumber(stats.qslTotal)} tone="text-emerald-500" />
               <Kpi label={tr('poster.kpi.rate')} value={`${stats.qslRate.toFixed(1)}%`} />
-              <Kpi label={tr('poster.kpi.dxcc')} value={fmtNumber(stats.dxccConfirmed)} />
+              {stats.dxccCount > 0 && <Kpi label={tr('poster.kpi.dxcc')} value={fmtNumber(stats.dxccConfirmed)} />}
               <Kpi label={tr('poster.kpi.days')} value={String(stats.activeDays)} />
             </div>
 
@@ -459,7 +463,9 @@ export const Poster = forwardRef<
                 sub={stats.fastQsl ? stats.fastQsl.call : tr('poster.fact.fastest.none')}
                 tone="text-emerald-600"
               />
-              <Fact label={tr('poster.fact.dxcc')} value={fmtNumber(stats.dxccConfirmed)} sub={dxccSub} />
+              {stats.dxccCount > 0
+                ? <Fact label={tr('poster.fact.dxcc')} value={fmtNumber(stats.dxccConfirmed)} sub={dxccSub} />
+                : <Fact label={tr('story.card.bands.title')} value={stats.bands[0]?.band ?? '—'} sub={tr('poster.bands.count', { n: stats.bands.length })} />}
               <Fact label={tr('poster.fact.weekend')} value={`${stats.weekendShare.toFixed(0)}%`} sub={weekendSub} />
               <Fact label={tr('poster.fact.morning')} value={`${stats.morning.share.toFixed(0)}%`} sub={morningSub} />
             </div>
@@ -468,7 +474,9 @@ export const Poster = forwardRef<
           {/* ODX + 足迹 */}
           <div className="col-span-3 flex min-h-0 flex-col gap-2">
             <Tile className="flex min-h-0 flex-1 flex-col justify-center">
-              <div className={label}>{tr('poster.odx.title')}{stats.odx && ` · ${tr('odx.' + stats.odx.kind)}`}</div>
+              <div className={label}>{stats.odx
+                ? tr('poster.odx.titleWithKind', { title: tr('poster.odx.title'), kind: tr('odx.' + stats.odx.kind) })
+                : tr('poster.odx.title')}</div>
               {stats.odx ? (
                 <>
                   <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
@@ -508,7 +516,7 @@ export const Poster = forwardRef<
         <div className="share-rule mt-2 flex shrink-0 items-center justify-between gap-3 border-t pt-2">
           <span className="flex min-w-0 max-w-[42%] items-baseline gap-1.5">
             <span className="share-call max-w-[65%] truncate text-[14px]">{call}</span>
-            <span className="truncate text-[10px] opacity-60">{shareUrl.replace(/^https?:\/\//, '')}</span>
+            <span className="truncate text-[10px] opacity-60">{shareUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
           </span>
           <span className="flex min-w-0 items-center gap-2 overflow-hidden text-[10px] font-medium opacity-80">
             {subs.map((b) => (
